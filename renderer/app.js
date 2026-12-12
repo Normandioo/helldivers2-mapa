@@ -1110,7 +1110,7 @@ if (window.hd?.onUpdate) window.hd.onUpdate((u) => {
   const k = $('chk');
   if (u.state === 'verificando') k.textContent = 'Verificando…';
   if (u.state === 'atual') k.textContent = 'Você está na versão mais nova';
-  if (u.state === 'erro') k.textContent = 'Não deu para verificar agora';
+  if (u.state === 'erro') { k.textContent = 'Não deu para verificar agora'; k.title = u.message || ''; $('ver').textContent = ($('ver').textContent.split(' · ')[0]) + (u.message ? ' · ' + u.message : ''); }
   if (u.state !== 'verificando') setTimeout(() => { k.textContent = 'Verificar atualizações'; }, 6000);
   if (u.state === 'pronta') { b.hidden = false; b.disabled = false; b.textContent = `Versão ${u.version} pronta · Reiniciar e atualizar`; toast('Atualização pronta', `A versão ${u.version} será instalada ao reiniciar.`, null, '#ffe200'); }
 });
