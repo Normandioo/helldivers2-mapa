@@ -829,21 +829,23 @@ function drawBadges(ps, pr) {
 // Região do Void como no jogo: a área dos planetas engolidos (célula de cada planeta, como num diagrama de Voronoi),
 // preenchida de escuro estrelado e contornada em neon violeta. Calculada numa grade e convertida em contorno.
 const VOIDR = { key: null, path: null, stars: [] };
-function voidRegion(ps) {
-  const vp = ps.filter((p) => p.void && (p.x || p.y));
+const GLOOMR = { key: null, path: null, stars: [] };
+function voidRegion(ps) { return regionOf(ps, VOIDR, (p) => p.void, 0.14); }
+function regionOf(ps, VOIDR, pred, md) {
+  const vp = ps.filter((p) => pred(p) && (p.x || p.y));
   const key = vp.map((p) => p.i + ':' + p.x.toFixed(3) + ',' + p.y.toFixed(3)).join('|') + '#' + ps.length;
   if (key === VOIDR.key) return VOIDR;
   VOIDR.key = key; VOIDR.path = null;
   if (!vp.length) return VOIDR;
   const pts = ps.filter((p) => p.i !== 0 && (p.x || p.y));
-  const N = 280, x0 = -1.02, h = 2.04 / (N - 1), MAXD = 0.14 * 0.14;
+  const N = 280, x0 = -1.02, h = 2.04 / (N - 1), MAXD = md * md;
   const v = new Uint8Array((N + 2) * (N + 2));
   const at = (i, j) => v[(j + 1) * (N + 2) + (i + 1)];
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = x0 + i * h, y = x0 + j * h; if (x * x + y * y > 1) continue;
     let best = Infinity, bp = null;
     for (const p of pts) { const dx = p.x - x, dy = p.y - y, d = dx * dx + dy * dy; if (d < best) { best = d; bp = p; } }
-    if (bp && bp.void && best < MAXD) v[(j + 1) * (N + 2) + (i + 1)] = 1;
+    if (bp && pred(bp) && best < MAXD) v[(j + 1) * (N + 2) + (i + 1)] = 1;
   }
   // marching squares: liga os pontos médios das arestas onde o valor muda
   const adj = new Map(), pos = new Map();
@@ -912,6 +914,30 @@ function fogNoise() {
   }
   x.putImageData(im, 0, 0); FOG.noise = n; return n;
 }
+const GLOOMF = { key: null, cv: document.createElement('canvas'), x0: -1.04, size: 2.08 };
+function gloomField(ps) {
+  const gp = ps.filter((p) => p.gloom && (p.x || p.y));
+  const key = gp.map((p) => p.i + ':' + p.gloom + ':' + p.x.toFixed(3)).join('|') + '#' + ps.length + 'v2';
+  if (key === GLOOMF.key) return GLOOMF;
+  GLOOMF.key = key;
+  const N = 200, h = GLOOMF.size / N, x0 = GLOOMF.x0, MAXD = 0.15 * 0.15;
+  const cv = GLOOMF.cv; cv.width = cv.height = N;
+  const c = cv.getContext('2d'), im = c.createImageData(N, N);
+  const pts = ps.filter((p) => p.i !== 0 && (p.x || p.y));
+  const A = [0, 110, 160, 205, 240];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = x0 + (i + 0.5) * h, y = x0 + (j + 0.5) * h; if (x * x + y * y > 1.01) continue;
+    let best = Infinity, bp = null;
+    for (const p of pts) { const dx = p.x - x, dy = p.y - y, d = dx * dx + dy * dy; if (d < best) { best = d; bp = p; } }
+    if (!bp || !bp.gloom || best > MAXD) continue;
+    // um pouco mais claro na borda da célula
+    const fall = 1 - 0.35 * Math.sqrt(best / MAXD);
+    const k = (j * N + i) * 4;
+    im.data[k] = 150 + bp.gloom * 8; im.data[k + 1] = 78 + bp.gloom * 4; im.data[k + 2] = 18; im.data[k + 3] = A[bp.gloom] * fall;
+  }
+  c.putImageData(im, 0, 0);
+  return GLOOMF;
+}
 function drawFog(ps, sc, t) {
   const gl = ps.filter((p) => p.gloom), vo = ps.filter((p) => p.gate), ex = ps.filter((p) => p.exo && !p.void);
   if (!gl.length && !vo.length && !ex.length) return;
@@ -930,13 +956,41 @@ function drawFog(ps, sc, t) {
     f.globalCompositeOperation = 'source-over';
     ctx.save(); ctx.filter = `blur(${Math.max(4, unit * 0.35)}px)`; ctx.drawImage(cv, 0, 0, W, H); ctx.filter = 'none'; ctx.restore();
   };
-  if (gl.length) layer(gl, (x, y, p) => {
-    const R = unit * (1.5 + 0.55 * p.gloom) * (1 + 0.05 * Math.sin(t / 1500 + p.i));
-    const a = [0, 0.32, 0.45, 0.6, 0.78][p.gloom];
-    const g = f.createRadialGradient(x, y, 0, x, y, R);
-    g.addColorStop(0, `rgba(205,140,45,${a})`); g.addColorStop(0.5, `rgba(170,105,35,${a * 0.7})`); g.addColorStop(1, 'rgba(120,70,20,0)');
-    f.fillStyle = g; f.beginPath(); f.arc(x, y, R, 0, 7); f.fill();
-  });
+  if (gl.length) {
+    // área do Gloom: a célula de cada planeta afetado, mais densa conforme o nível, com bordas esfumaçadas
+    const G = gloomField(ps);
+    f.setTransform(1, 0, 0, 1, 0, 0); f.globalCompositeOperation = 'source-over'; f.clearRect(0, 0, fw, fh);
+    const s_ = sc * q;
+    f.setTransform(s_, 0, 0, -s_, q * (CXf() - view.x * sc), q * (H / 2 + view.y * sc));
+    f.imageSmoothingEnabled = true;
+    f.drawImage(G.cv, G.x0, G.x0, G.size, G.size);
+    f.setTransform(1, 0, 0, 1, 0, 0);
+    // duas camadas de fumaça em direções diferentes
+    f.globalCompositeOperation = 'destination-out';
+    for (const [dx, dy, sc2, al] of [[90, 140, 3.4, 0.5], [-160, 70, 6, 0.35]]) {
+      const pat = f.createPattern(fogNoise(), 'repeat');
+      pat.setTransform(new DOMMatrix().translate((t / dx) % 1024, (t / dy) % 1024).scale(sc2));
+      f.globalAlpha = al; f.fillStyle = pat; f.fillRect(0, 0, fw, fh);
+    }
+    f.globalAlpha = 1; f.globalCompositeOperation = 'source-over';
+    ctx.save(); ctx.filter = `blur(${Math.max(3, unit * 0.22)}px)`; ctx.drawImage(cv, 0, 0, W, H); ctx.filter = 'none'; ctx.restore();
+    // borda da parede de Gloom e esporos flutuando
+    const GR = regionOf(ps, GLOOMR, (p) => p.gloom > 0, 0.15);
+    if (GR.path) {
+      ctx.save();
+      ctx.setTransform(DPR * sc, 0, 0, -DPR * sc, DPR * (CXf() - view.x * sc), DPR * (H / 2 + view.y * sc));
+      ctx.lineJoin = 'round'; ctx.shadowColor = '#ff9a2a'; ctx.shadowBlur = 10;
+      ctx.strokeStyle = 'rgba(255,160,60,.85)'; ctx.lineWidth = 2 / sc; ctx.setLineDash([6 / sc, 4 / sc]); ctx.lineDashOffset = (t / 4000) % 1;
+      ctx.stroke(GR.path); ctx.setLineDash([]); ctx.shadowBlur = 0;
+      ctx.clip(GR.path, 'evenodd');
+      for (const [x, y, k] of GR.stars) {
+        const dx = Math.sin(t / 3000 + k * 40) * 0.006, dy = ((t / 60000 + k) % 1) * 0.02;
+        ctx.globalAlpha = 0.35 + 0.4 * Math.abs(Math.sin(t / 900 + k * 30));
+        ctx.fillStyle = '#ffc46b'; const s2 = (k > 0.85 ? 2.4 : 1.5) / sc; ctx.fillRect(x + dx, y + dy, s2, s2);
+      }
+      ctx.restore();
+    }
+  }
   if (ex.length) layer(ex, (x, y, p) => {
     const R = unit * (1.2 + 0.35 * p.exo) * (1 + 0.08 * Math.sin(t / 700 + p.i));
     const a = [0, 0.3, 0.42, 0.55][p.exo];
