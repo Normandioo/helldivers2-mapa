@@ -57,10 +57,21 @@ function setupUpdates() {
   autoUpdater.on('checking-for-update', () => send('verificando'));
   autoUpdater.on('error', (e) => send('erro', { message: String(e?.message || e).slice(0, 120) }));
   ipcMain.handle('hd:install', () => autoUpdater.quitAndInstall(true, true));
-  const check = () => autoUpdater.checkForUpdates().catch(() => {});
-  ipcMain.handle('hd:check', () => check());
-  setTimeout(check, 5000);
-  setInterval(check, 30 * 60 * 1000);
+  // Verifica assim que a janela carrega, a cada 10 minutos e sempre que o app volta ao primeiro plano.
+  // O download é diferencial (blockmap): só baixa as partes do instalador que mudaram.
+  let last = 0, busy = false;
+  const check = (force) => {
+    if (busy || (!force && Date.now() - last < 2 * 60 * 1000)) return;
+    last = Date.now();
+    autoUpdater.checkForUpdates().catch(() => {});
+  };
+  autoUpdater.on('download-progress', () => { busy = true; });
+  autoUpdater.on('update-downloaded', () => { busy = true; });
+  autoUpdater.on('error', () => { busy = false; });
+  ipcMain.handle('hd:check', () => (busy ? send('baixando') : check(true)));
+  if (win.webContents.isLoading()) win.webContents.once('did-finish-load', () => check(true)); else check(true);
+  win.on('focus', () => check(false));
+  setInterval(() => check(true), 10 * 60 * 1000);
 }
 
 app.whenReady().then(() => {

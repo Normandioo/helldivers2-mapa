@@ -1109,9 +1109,11 @@ if (window.hd?.onUpdate) window.hd.onUpdate((u) => {
   if (u.state === 'baixando') { b.hidden = false; b.disabled = true; b.textContent = 'Baixando nova versão' + (u.percent != null ? ` (${u.percent}%)` : u.version ? ' ' + u.version : '') + '…'; }
   const k = $('chk');
   if (u.state === 'verificando') k.textContent = 'Verificando…';
+  if (u.state === 'baixando') k.textContent = 'Baixando atualização' + (u.percent != null ? ` (${u.percent}%)` : '') + '…';
+  if (u.state === 'pronta') k.textContent = 'Atualização pronta: clique no botão amarelo no topo';
   if (u.state === 'atual') k.textContent = 'Você está na versão mais nova';
   if (u.state === 'erro') { k.textContent = 'Não deu para verificar agora'; k.title = u.message || ''; $('ver').textContent = ($('ver').textContent.split(' · ')[0]) + (u.message ? ' · ' + u.message : ''); }
-  if (u.state !== 'verificando') setTimeout(() => { k.textContent = 'Verificar atualizações'; }, 6000);
+  if (u.state === 'atual' || u.state === 'erro') setTimeout(() => { k.textContent = 'Verificar atualizações'; }, 6000);
   if (u.state === 'pronta') { b.hidden = false; b.disabled = false; b.textContent = `Versão ${u.version} pronta · Reiniciar e atualizar`; toast('Atualização pronta', `A versão ${u.version} será instalada ao reiniciar.`, null, '#ffe200'); }
 });
 $('upd').addEventListener('click', () => window.hd?.installUpdate?.());
