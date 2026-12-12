@@ -465,7 +465,7 @@ function renderDetail() {
       <div><dt>${ic('crosshair')}Inimigos eliminados</dt><dd>${fmtC.format(stats.bugKills + stats.automatonKills + stats.illuminateKills)}</dd></div></dl>` : '';
   const evt = p.event ? `<div><dt>${ic('hourglass')}Tempo da defesa</dt><dd>${dur(p.event.expireTime - warNow())}</dd></div>` : '';
   $('detailBody').innerHTML = `
-    <h3 class="dname">${esc(p.name)}</h3>
+    <div class="dhead">${window.HD_PIMG?.[p.i] ? `<img class="dtex" src="${PTEX_URL + window.HD_PIMG[p.i]}" alt="" style="border-color:${own.color}">` : ''}<h3 class="dname">${esc(p.name)}</h3></div>
     <div class="dsub"><span>${ic('sector')}Setor ${esc(m[1] || '—')}</span><span>${ic('leaf')}${esc(biome)}</span>${S.moPlanets.has(p.i) ? `<b style="color:var(--acc)">${ic('target')}Alvo da Ordem Principal</b>` : ''}</div>
     ${main}
     <dl class="dgrid">
@@ -697,6 +697,18 @@ function drawEmblems(ps, sc) {
     ctx.restore();
   }
 }
+// Texturas dos planetas: baixadas sob demanda do repositório helldivers-2/companion (não vêm no instalador)
+const PTEX_URL = 'https://raw.githubusercontent.com/helldivers-2/companion/main/src/img/planets/';
+const PTEX = new Map();
+function planetTex(i) {
+  let e = PTEX.get(i);
+  if (!e) {
+    const f = window.HD_PIMG?.[i]; e = { ok: false };
+    if (f) { const im = new Image(); im.onload = () => { e.ok = true; }; im.src = PTEX_URL + f; e.im = im; }
+    PTEX.set(i, e);
+  }
+  return e.ok ? e.im : null;
+}
 function draw(t) {
   const k = reduce ? 1 : 0.15;
   view.x += (view.tx - view.x) * k; view.y += (view.ty - view.y) * k; view.z += (view.tz - view.z) * k;
@@ -730,6 +742,12 @@ function draw(t) {
   }
   ctx.lineWidth = 1.1 / sc; ctx.strokeStyle = 'rgba(170,175,185,.55)';
   if (SEC.border) ctx.stroke(SEC.border);
+  // divisões dos setores inimigos em destaque, como no mapa do jogo
+  ctx.lineWidth = 1.6 / sc;
+  for (const [s, path] of SEC.paths) {
+    const st = SEC.state.get(s); if (!st || st.f === 1) continue;
+    ctx.strokeStyle = hexA(faction(st.f).color, st.full ? 0.75 : 0.5); ctx.stroke(path);
+  }
   ctx.lineWidth = 1.2 / sc; ctx.strokeStyle = 'rgba(170,175,185,.6)';
   ctx.beginPath(); ctx.arc(0, 0, SEC.geo ? 1.004 : R1, 0, 7); ctx.stroke();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -782,7 +800,7 @@ function draw(t) {
 
   // Planetas
   const showAll = $('optNames').checked || view.z > 1.3;
-  const pr = Math.max(3, Math.min(16, baseScale() * 0.0125 * Math.sqrt(view.z)));
+  const pr = Math.max(3.5, Math.min(28, baseScale() * 0.016 * Math.pow(view.z, 0.7)));
   const labels = [];
   for (const p of ps) {
     if (p.i === 0 || (!p.x && !p.y)) continue;
@@ -797,18 +815,29 @@ function draw(t) {
       ctx.lineWidth = p.event ? 2.2 : 1.4;
       ctx.beginPath(); ctx.arc(x, y, r + 5 + ph * (p.event ? 24 : 16), 0, 7); ctx.stroke();
     }
-    // esfera
-    const bc = biomeColor(p.meta?.[2]);
-    const g = ctx.createRadialGradient(x - r * 0.4, y - r * 0.4, r * 0.1, x, y, r);
-    g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, bc); g.addColorStop(1, hexA('#000000', 0.85));
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    // esfera: textura do planeta quando já carregou; senão, cor do bioma
+    const tex = planetTex(p.i);
+    if (tex) {
+      ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip();
+      ctx.fillStyle = '#000'; ctx.fill();
+      ctx.drawImage(tex, x - r * 1.04, y - r * 1.04, r * 2.08, r * 2.08);
+      const sh = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.2, x, y, r * 1.05);
+      sh.addColorStop(0, 'rgba(255,255,255,.12)'); sh.addColorStop(0.6, 'rgba(0,0,0,0)'); sh.addColorStop(1, 'rgba(0,0,0,.55)');
+      ctx.fillStyle = sh; ctx.fillRect(x - r, y - r, 2 * r, 2 * r);
+      ctx.restore();
+    } else {
+      const bc = biomeColor(p.meta?.[2]);
+      const g = ctx.createRadialGradient(x - r * 0.4, y - r * 0.4, r * 0.1, x, y, r);
+      g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, bc); g.addColorStop(1, hexA('#000000', 0.85));
+      ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    }
     // contorno da facção com brilho
-    ctx.lineWidth = Math.max(1.6, r * 0.32);
+    ctx.lineWidth = Math.max(1.5, r * 0.2);
     ctx.strokeStyle = hexA(col, 0.35); ctx.beginPath(); ctx.arc(x, y, r + ctx.lineWidth, 0, 7); ctx.stroke();
     ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(x, y, r + ctx.lineWidth * 0.4, 0, 7); ctx.stroke();
     // anel de progresso
     if (active && p.lib != null) {
-      const rr = r + Math.max(1.6, r * 0.32) + 4;
+      const rr = r + Math.max(1.5, r * 0.2) + 4;
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.15)';
       ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.stroke();
       ctx.strokeStyle = p.kind === 'defesa' ? FACTIONS[1].color : '#ffffff';

@@ -238,3 +238,5 @@ h1 { margin: 0; font-family: var(--stencil) !important; font-size: 34px; line-he
 .toast.wf { display: flex; gap: 10px; align-items: flex-start; }
 .toast .ic.tbig { width: 30px; height: 30px; margin: 2px 0 0; }
 .ic.img { object-fit: contain; }
+.dhead { display: flex; align-items: center; gap: 12px; margin-right: 36px; }
+.dtex { width: 54px; height: 54px; border-radius: 50%; border: 2px solid; object-fit: cover; flex: none; background: #000; }
