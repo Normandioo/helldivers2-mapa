@@ -205,11 +205,11 @@ function decodeTask(t, prog) {
   const race = v[1];
   const enemy = race && FACTIONS[race] ? FACTIONS[race].name : 'inimigos';
   switch (t.type) {
-    case 11: return { text: `Libertar ${pname(planet)}`, planet, done: prog >= 1, frac: null };
-    case 13: return { text: `Manter ${pname(planet)} sob controle`, planet, done: prog >= 1, frac: null };
-    case 12: return { text: `Defender ${goal} planeta(s) contra ${enemy}`, done: prog >= goal, frac: goal ? prog / goal : null, prog, goal };
-    case 3: return { text: `Eliminar ${fmt.format(goal)} ${enemy}`, done: prog >= goal, frac: goal ? prog / goal : null, prog, goal };
-    case 2: return { text: `Coletar ${fmt.format(goal)} itens`, done: prog >= goal, frac: goal ? prog / goal : null, prog, goal };
+    case 11: return { icon: 'attack', text: `Libertar ${pname(planet)}`, planet, done: prog >= 1, frac: null };
+    case 13: return { icon: 'planet', text: `Manter ${pname(planet)} sob controle`, planet, done: prog >= 1, frac: null };
+    case 12: return { icon: 'shield', text: `Defender ${goal} planeta(s) contra ${enemy}`, done: prog >= goal, frac: goal ? prog / goal : null, prog, goal };
+    case 3: return { icon: 'crosshair', text: `Eliminar ${fmt.format(goal)} ${enemy}`, done: prog >= goal, frac: goal ? prog / goal : null, prog, goal };
+    case 2: return { icon: 'rocket', text: `Coletar ${fmt.format(goal)} itens`, done: prog >= goal, frac: goal ? prog / goal : null, prog, goal };
     default:
       return { text: planet ? `Objetivo em ${pname(planet)}` : `Objetivo (tipo ${t.type})`, planet, done: goal ? prog >= goal : prog >= 1, frac: goal ? prog / goal : null, prog, goal };
   }
@@ -246,10 +246,10 @@ function renderMO() {
       } else proj = `<div class="proj"><span>Calculando ritmo…</span><span>${fmt.format(p.players)} Helldivers</span></div>`;
       sub = `<div class="bar big"><div style="width:${p.lib * 100}%;background:${col}"></div><span>${pct(p.lib)} ${p.kind === 'defesa' ? 'defendido' : 'libertado'}</span></div>${proj}`;
     } else if (p) sub = `<div class="proj"><span>Controle: <b style="color:${faction(p.owner).color}">${esc(faction(p.owner).name)}</b></span><span>${fmt.format(p.players)} Helldivers</span></div>`;
-    return `<li class="${d.done ? 'done' : ''}" ${d.planet != null ? `data-planet="${d.planet}"` : ''}><span class="opt">${optLabel} ${k + 1}</span><div class="t"><span class="ck">${d.done ? '✓' : ''}</span><span>${d.planet != null ? esc(d.text).replace(esc(pname(d.planet)), `<b>${esc(pname(d.planet))}</b>`) : esc(d.text)}</span></div>${sub}</li>`;
+    return `<li class="${d.done ? 'done' : ''}" ${d.planet != null ? `data-planet="${d.planet}"` : ''}><span class="opt">${optLabel} ${k + 1}</span><div class="t"><span class="ck">${d.done ? ic('check') : ''}</span><span>${ic(d.icon || 'target', 'tt')}${d.planet != null ? esc(d.text).replace(esc(pname(d.planet)), `<b>${esc(pname(d.planet))}</b>`) : esc(d.text)}</span></div>${sub}</li>`;
   }).join('');
   const rw = s.rewards?.length ? s.rewards : s.reward ? [s.reward] : [];
-  $('moReward').innerHTML = rw.length ? `<span>Recompensa<br>${rw.some((r) => r.type === 1) ? 'Medalhas' : 'Itens'}</span><b>${rw.map((r) => fmt.format(r.amount)).join(' + ')}</b>` : '';
+  $('moReward').innerHTML = rw.length ? `${ic('medal', 'big')}<span>Recompensa<br>${rw.some((r) => r.type === 1) ? 'Medalhas' : 'Itens'}</span><b>${rw.map((r) => fmt.format(r.amount)).join(' + ')}</b>` : '';
   $('moReward').hidden = !rw.length;
   renderTicker();
 }
@@ -380,11 +380,11 @@ function renderFronts() {
   $('frontCount').textContent = `(${S.fronts.length})`;
   $('fronts').innerHTML = list.map((p) => {
     const col = faction(p.enemy).color;
-    const tags = (S.moPlanets.has(p.i) ? '<em class="mo">ORDEM</em>' : '') + (p.event ? '<em>DEFESA</em>' : '');
+    const tags = (S.moPlanets.has(p.i) ? `<em class="mo">${ic('target')}ORDEM</em>` : '') + (p.event ? `<em>${ic('shield')}DEFESA</em>` : '');
     return `<li data-i="${p.i}" class="${S.selected === p.i ? 'sel' : ''}">
       <span class="stripe" style="background:${col}"></span>
-      <span class="nm">${esc(p.name)} ${tags}</span>
-      <span class="pl">${fmt.format(p.players)} HD</span>
+      <span class="nm">${ic(p.event ? 'shield' : 'attack')}${esc(p.name)} ${tags}</span>
+      <span class="pl">${ic('helmet')}${fmt.format(p.players)}</span>
       <span class="meta"><span class="bar"><div style="width:${(p.lib || 0) * 100}%;background:${col}"></div></span><span>${pct(p.lib || 0)}</span><span style="grid-column:1/3">${etaText(p)}</span></span>
     </li>`;
   }).join('') || '<li class="muted" style="display:block">Nenhuma frente para este filtro.</li>';
@@ -393,31 +393,31 @@ $('fronts').addEventListener('click', (e) => { const li = e.target.closest('li[d
 
 function renderEvents() {
   const ev = (S.status?.globalEvents || []).filter((g) => g.title || g.message);
-  $('gEvents').innerHTML = ev.map((g, k) => `<div class="gev" data-k="${k}"><small>Campanha ativa</small><h3>${esc(g.title || 'Comunicado do Alto Comando')}</h3><p>${richText(g.message)}</p>${(g.message || '').length > 280 ? '<button>Ler tudo</button>' : ''}</div>`).join('');
+  $('gEvents').innerHTML = ev.map((g, k) => `<div class="gev" data-k="${k}"><small>${ic('warn')}Campanha ativa</small><h3>${esc(g.title || 'Comunicado do Alto Comando')}</h3><p>${richText(g.message)}</p>${(g.message || '').length > 280 ? '<button>Ler tudo</button>' : ''}</div>`).join('');
 }
 $('gEvents').addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') { const g = e.target.closest('.gev'); g.classList.toggle('open'); e.target.textContent = g.classList.contains('open') ? 'Mostrar menos' : 'Ler tudo'; } });
 
 function renderNews() {
-  $('news').innerHTML = S.news.slice(0, 8).map((n) => `<li><time>${dateFmt.format(realFromWar(n.published))}</time>${richText(n.message)}</li>`).join('') || '<li class="muted">Sem despachos recentes.</li>';
+  $('news').innerHTML = S.news.slice(0, 8).map((n) => `<li><time>${ic('news')}${dateFmt.format(realFromWar(n.published))}</time>${richText(n.message)}</li>`).join('') || '<li class="muted">Sem despachos recentes.</li>';
 }
 function renderStats() {
   const g = S.summary?.galaxy_stats; if (!g) return;
   const played = g.missionsWon + g.missionsLost;
   const rows = [
-    ['Missões vencidas', `${fmt.format(g.missionsWon)} (${pct(played ? g.missionsWon / played : 0)})`],
-    ['Missões perdidas', `${fmt.format(g.missionsLost)} (${pct(played ? g.missionsLost / played : 0)})`],
-    ['Tempo em missão', `${fmt.format(Math.round(g.missionTime / 3600 / 24 / 365))} anos`],
-    ['Disparos', fmt.format(g.bulletsFired)],
-    ['Terminídeos eliminados', fmt.format(g.bugKills)],
-    ['Autômatos eliminados', fmt.format(g.automatonKills)],
-    ['Iluminados eliminados', fmt.format(g.illuminateKills)],
-    ['Helldivers mortos', fmt.format(g.deaths)],
-    ['Inimigos por morte', ((g.bugKills + g.automatonKills + g.illuminateKills) / Math.max(1, g.deaths)).toFixed(1).replace('.', ',')],
-    ['Fogo amigo', fmt.format(g.friendlies)],
+    ['Missões vencidas', `${fmt.format(g.missionsWon)} (${pct(played ? g.missionsWon / played : 0)})`, ic('flag')],
+    ['Missões perdidas', `${fmt.format(g.missionsLost)} (${pct(played ? g.missionsLost / played : 0)})`, ic('warn')],
+    ['Tempo em missão', `${fmt.format(Math.round(g.missionTime / 3600 / 24 / 365))} anos`, ic('clock')],
+    ['Disparos', fmt.format(g.bulletsFired), ic('bullet')],
+    ['Terminídeos eliminados', fmt.format(g.bugKills), `<svg class="ic f" viewBox="0 0 24 24" style="color:${FACTIONS[2].color}">${ICONS[2]}</svg>`],
+    ['Autômatos eliminados', fmt.format(g.automatonKills), `<svg class="ic f" viewBox="0 0 24 24" style="color:${FACTIONS[3].color}">${ICONS[3]}</svg>`],
+    ['Iluminados eliminados', fmt.format(g.illuminateKills), `<svg class="ic f" viewBox="0 0 24 24" style="color:${FACTIONS[4].color}">${ICONS[4]}</svg>`],
+    ['Helldivers mortos', fmt.format(g.deaths), ic('skull')],
+    ['Inimigos por morte', ((g.bugKills + g.automatonKills + g.illuminateKills) / Math.max(1, g.deaths)).toFixed(1).replace('.', ','), ic('ratio')],
+    ['Fogo amigo', fmt.format(g.friendlies), ic('friendly')],
   ];
   $('kills').textContent = fmt.format(g.bugKills + g.automatonKills + g.illuminateKills);
   $('deaths').textContent = fmt.format(g.deaths);
-  $('stats').innerHTML = rows.filter(([, v]) => !/NaN/.test(v)).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
+  $('stats').innerHTML = rows.filter(([, v]) => !/NaN/.test(v)).map(([k, v, i]) => `<div><dt>${i || ''}${k}</dt><dd>${esc(v)}</dd></div>`).join('');
 }
 
 function renderDetail() {
@@ -427,7 +427,7 @@ function renderDetail() {
   const m = p.meta || [];
   const own = faction(p.owner), en = faction(p.enemy);
   const biome = m[2] ? (window.HD_BIOMES?.[m[2]] || m[2]) : '—';
-  const env = (m[3] || []).map((e) => `<span class="tag">${esc(ENV_PT[e] || window.HD_ENV?.[e] || e)}</span>`).join('');
+  const env = (m[3] || []).map((e) => `<span class="tag">${ic(ENV_ICON[e] || 'warn')}${esc(ENV_PT[e] || window.HD_ENV?.[e] || e)}</span>`).join('');
   let main = '';
   if (p.lib != null) {
     main = `<div class="dbig"><b style="color:${en.color}">${pct(p.lib, 3)}</b><span class="muted">${p.kind === 'defesa' ? 'de defesa' : 'libertado'}</span></div>
@@ -436,39 +436,40 @@ function renderDetail() {
   } else {
     main = `<div class="dbig"><b style="color:${own.color}">${pct(p.health / p.maxHealth, 1)}</b><span class="muted">integridade</span></div>`;
   }
-  const regs = p.regions.length ? `<div class="dsec">Regiões</div><div class="regions">${p.regions.map((r) => {
+  const regs = p.regions.length ? `<div class="dsec">${ic('pin')}Regiões</div><div class="regions">${p.regions.map((r) => {
     const f = faction(r.owner); const hp = r.max ? r.health / r.max : 1;
-    return `<div><div style="display:flex;justify-content:space-between"><span>Região ${r.regionIndex + 1} · ${esc(f.short)}${r.isAvailable ? '' : ' <span class="muted">(bloqueada)</span>'}</span><span class="muted">${fmt.format(r.players)} HD</span></div><div class="bar"><div style="width:${hp * 100}%;background:${f.color}"></div></div></div>`;
+    return `<div><div style="display:flex;justify-content:space-between"><span>${ic('pin')}Região ${r.regionIndex + 1} · ${esc(f.short)}${r.isAvailable ? '' : ' <span class="muted">(bloqueada)</span>'}</span><span class="muted">${ic('helmet')}${fmt.format(r.players)}</span></div><div class="bar"><div style="width:${hp * 100}%;background:${f.color}"></div></div></div>`;
   }).join('')}</div>` : '';
   const stats = (S.summary?.planets_stats || []).find((x) => x.planetIndex === p.i);
-  const pst = stats ? `<div class="dsec">Estatísticas do planeta</div><dl class="dgrid">
-      <div><dt>Missões vencidas</dt><dd>${fmtC.format(stats.missionsWon)}</dd></div>
-      <div><dt>Taxa de sucesso</dt><dd>${stats.missionSuccessRate}%</dd></div>
-      <div><dt>Mortes de Helldivers</dt><dd>${fmtC.format(stats.deaths)}</dd></div>
-      <div><dt>Inimigos eliminados</dt><dd>${fmtC.format(stats.bugKills + stats.automatonKills + stats.illuminateKills)}</dd></div></dl>` : '';
-  const evt = p.event ? `<div><dt>Tempo da defesa</dt><dd>${dur(p.event.expireTime - warNow())}</dd></div>` : '';
+  const pst = stats ? `<div class="dsec">${ic('chart')}Estatísticas do planeta</div><dl class="dgrid">
+      <div><dt>${ic('flag')}Missões vencidas</dt><dd>${fmtC.format(stats.missionsWon)}</dd></div>
+      <div><dt>${ic('percent')}Taxa de sucesso</dt><dd>${stats.missionSuccessRate}%</dd></div>
+      <div><dt>${ic('skull')}Mortes de Helldivers</dt><dd>${fmtC.format(stats.deaths)}</dd></div>
+      <div><dt>${ic('crosshair')}Inimigos eliminados</dt><dd>${fmtC.format(stats.bugKills + stats.automatonKills + stats.illuminateKills)}</dd></div></dl>` : '';
+  const evt = p.event ? `<div><dt>${ic('hourglass')}Tempo da defesa</dt><dd>${dur(p.event.expireTime - warNow())}</dd></div>` : '';
   $('detailBody').innerHTML = `
     <h3 class="dname">${esc(p.name)}</h3>
-    <div class="dsub">Setor ${esc(m[1] || '—')} · ${esc(biome)}${S.moPlanets.has(p.i) ? ' · <b style="color:var(--acc)">Alvo da Ordem Principal</b>' : ''}</div>
+    <div class="dsub"><span>${ic('sector')}Setor ${esc(m[1] || '—')}</span><span>${ic('leaf')}${esc(biome)}</span>${S.moPlanets.has(p.i) ? `<b style="color:var(--acc)">${ic('target')}Alvo da Ordem Principal</b>` : ''}</div>
     ${main}
     <dl class="dgrid">
-      <div><dt>Controle</dt><dd style="color:${own.color}">${esc(own.name)}</dd></div>
-      <div><dt>Helldivers aqui</dt><dd>${fmt.format(p.players)}</dd></div>
-      ${p.campaign ? `<div><dt>Inimigo</dt><dd style="color:${en.color}">${esc(en.name)}</dd></div>` : ''}
-      <div><dt>Regeneração</dt><dd>${pct((p.regen * 3600) / p.maxHealth, 2)}/h</dd></div>
+      <div><dt>${ic('flag')}Controle</dt><dd style="color:${own.color}">${esc(own.name)}</dd></div>
+      <div><dt>${ic('helmet')}Helldivers aqui</dt><dd>${fmt.format(p.players)}</dd></div>
+      ${p.campaign ? `<div><dt>${ic('attack')}Inimigo</dt><dd style="color:${en.color}">${esc(en.name)}</dd></div>` : ''}
+      <div><dt>${ic('regen')}Regeneração</dt><dd>${pct((p.regen * 3600) / p.maxHealth, 2)}/h</dd></div>
       ${evt}
-      <div><dt>Efeitos ativos</dt><dd>${p.effects}</dd></div>
+      <div><dt>${ic('spark')}Efeitos ativos</dt><dd>${p.effects}</dd></div>
     </dl>
-    ${env ? `<div class="dsec">Clima</div>${env}` : ''}
+    ${env ? `<div class="dsec">${ic('rain')}Clima</div>${env}` : ''}
     ${regs}${pst}`;
 }
 $('closeDetail').addEventListener('click', () => { S.selected = null; $('detail').hidden = true; renderFronts(); });
 
+const TOAST_IC = { 'Nova Ordem Principal': 'target', 'Novo despacho': 'radio', 'Planeta libertado!': 'flag', 'Planeta perdido': 'warn', 'Nova frente aberta': 'attack', 'Defesa urgente': 'shield', 'Atualização pronta': 'refresh' };
 function toast(title, body, planet, color) {
   const el = document.createElement('div');
   el.className = 'toast';
   el.style.borderLeftColor = color || 'var(--acc)';
-  el.innerHTML = `<b>${esc(title)}</b>${esc(body)}`;
+  el.innerHTML = `<b>${ic(TOAST_IC[title] || 'warn')}${esc(title)}</b>${esc(body)}`;
   if (planet != null) el.addEventListener('click', () => focusPlanet(planet));
   $('toasts').prepend(el);
   while ($('toasts').children.length > 4) $('toasts').lastChild.remove();
@@ -850,9 +851,10 @@ cv.addEventListener('pointermove', (e) => {
   if (!p) { tip.hidden = true; return; }
   const ctl = faction(p.owner);
   tip.innerHTML = `<b>${esc(p.name)}</b><span>${esc(p.meta?.[1] ? 'Setor ' + p.meta[1] : '')}</span><br>
+    ${ic('flag')}
     Controle: <span style="color:${ctl.color}">${esc(ctl.name)}</span><br>
     ${p.lib != null ? `${p.kind === 'defesa' ? 'Defesa' : 'Libertação'}: <b style="display:inline;color:${faction(p.enemy).color}">${pct(p.lib)}</b><br>` : ''}
-    Helldivers: ${fmt.format(p.players)}`;
+    ${ic('helmet')}Helldivers: ${fmt.format(p.players)}`;
   tip.hidden = false;
   const tw = tip.offsetWidth, th = tip.offsetHeight;
   tip.style.left = Math.min(sx + 16, W - tw - 8) + 'px'; tip.style.top = Math.min(sy + 16, H - th - 8) + 'px';

@@ -3,10 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; connect-src 'self'; img-src 'self' data:">
 <title>Mapa da Guerra Galáctica</title>
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Saira+Condensed:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,26 +19,26 @@
   <header id="hudLeft">
     <div class="title"><img src="icon.png" alt=""><h1>Guerra Galáctica</h1></div>
     <dl class="kpis">
-      <div><dt>Helldivers em atividade</dt><dd id="totalPlayers">—</dd></div>
-      <div><dt>Inimigos eliminados</dt><dd id="kills">—</dd></div>
-      <div><dt>Helldivers mortos em combate</dt><dd id="deaths">—</dd></div>
+      <div><dt><i data-ic="helmet"></i>Helldivers em atividade</dt><dd id="totalPlayers">—</dd></div>
+      <div><dt><i data-ic="crosshair"></i>Inimigos eliminados</dt><dd id="kills">—</dd></div>
+      <div><dt><i data-ic="skull"></i>Helldivers mortos em combate</dt><dd id="deaths">—</dd></div>
     </dl>
     <div id="factionRows" class="frows"></div>
   </header>
 
   <div id="hudTop">
     <span id="live" class="live off"><i></i><span id="liveText">Conectando</span></span>
-    <span id="warClock" class="clock"></span>
+    <i data-ic="clock" class="clk"></i><span id="warClock" class="clock"></span>
     <button id="upd" class="key" hidden></button>
   </div>
 
   <aside id="hudRight">
     <aside id="detail" class="hud" hidden>
-      <button id="closeDetail" class="x" title="Fechar">×</button>
+      <button id="closeDetail" class="x" title="Fechar"><i data-ic="close"></i></button>
       <div id="detailBody"></div>
     </aside>
     <section id="moCard" class="mo" hidden>
-      <div class="ends">Encerra em: <span id="moTimer" class="timer"></span></div>
+      <div class="ends"><i data-ic="hourglass"></i>Encerra em: <span id="moTimer" class="timer"></span></div>
       <h2><svg viewBox="0 0 24 24" class="target"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="3.5" fill="currentColor"/></svg><span id="moTitle">Ordem Principal</span></h2>
       <p id="moBrief" class="brief"></p>
       <ol id="moTasks" class="tasks"></ol>
@@ -49,28 +47,28 @@
   </aside>
 
   <aside id="drawer" class="hud" hidden>
-    <button id="closeDrawer" class="x" title="Fechar">×</button>
+    <button id="closeDrawer" class="x" title="Fechar"><i data-ic="close"></i></button>
     <section data-tab="frentes">
-      <h2 class="dh">Frentes ativas <span id="frontCount" class="muted"></span></h2>
+      <h2 class="dh"><i data-ic="flag"></i>Frentes ativas <span id="frontCount" class="muted"></span></h2>
       <div id="frontFilter" class="chips" role="tablist"></div>
       <ul id="fronts" class="fronts"></ul>
     </section>
     <section data-tab="despachos" hidden>
-      <h2 class="dh">Despachos</h2>
+      <h2 class="dh"><i data-ic="radio"></i>Despachos</h2>
       <div id="gEvents"></div>
       <ul id="news" class="news"></ul>
     </section>
     <section data-tab="estatisticas" hidden>
-      <h2 class="dh">Estatísticas</h2>
-      <h3 class="sh">Helldivers por inimigo <span class="muted" id="chartRange"></span></h3>
+      <h2 class="dh"><i data-ic="chart"></i>Estatísticas</h2>
+      <h3 class="sh"><i data-ic="helmet"></i>Helldivers por inimigo <span class="muted" id="chartRange"></span></h3>
       <div class="chartBody"><svg id="chart" role="img" aria-label="Helldivers por inimigo ao longo do tempo"></svg></div>
       <div class="impact">Multiplicador de impacto <b id="impact">—</b></div>
-      <h3 class="sh">Planetas mais disputados</h3>
+      <h3 class="sh"><i data-ic="target"></i>Planetas mais disputados</h3>
       <div class="donutWrap"><svg id="donut" viewBox="0 0 200 200" role="img" aria-label="Helldivers por planeta"></svg><ul id="donutLegend"></ul></div>
-      <h3 class="sh">Planetas controlados</h3>
+      <h3 class="sh"><i data-ic="planet"></i>Planetas controlados</h3>
       <div id="factionBar" class="fbar"></div>
       <div id="factionLegend" class="flegend"></div>
-      <h3 class="sh">Guerra</h3>
+      <h3 class="sh"><i data-ic="rocket"></i>Guerra</h3>
       <dl id="stats" class="stats"></dl>
       <footer class="foot">
         <span id="source">Fonte: —</span>
@@ -82,20 +80,21 @@
   </aside>
 
   <nav id="hudBottom">
-    <button class="key" data-open="frentes"><kbd>F</kbd>Frentes</button>
-    <button class="key" data-open="despachos"><kbd>D</kbd>Despachos <span id="newsCount"></span></button>
-    <button class="key" data-open="estatisticas"><kbd>E</kbd>Estatísticas</button>
+    <button class="key" data-open="frentes"><kbd>F</kbd><i data-ic="flag"></i>Frentes</button>
+    <button class="key" data-open="despachos"><kbd>D</kbd><i data-ic="radio"></i>Despachos <span id="newsCount"></span></button>
+    <button class="key" data-open="estatisticas"><kbd>E</kbd><i data-ic="chart"></i>Estatísticas</button>
     <span class="sep"></span>
-    <input id="search" type="search" placeholder="Buscar planeta" autocomplete="off" list="planetList">
+    <label class="searchBox"><i data-ic="search"></i><input id="search" type="search" placeholder="Buscar planeta" autocomplete="off" list="planetList"></label>
     <datalist id="planetList"></datalist>
-    <button id="zoomOut" class="key sq" title="Afastar">−</button>
-    <button id="zoomIn" class="key sq" title="Aproximar">+</button>
-    <button id="zoomReset" class="key sq" title="Centralizar">⌂</button>
-    <label class="key tog"><input type="checkbox" id="optLines" checked> Rotas</label>
-    <label class="key tog"><input type="checkbox" id="optNames"> Nomes</label>
+    <button id="zoomOut" class="key sq" title="Afastar"><i data-ic="minus"></i></button>
+    <button id="zoomIn" class="key sq" title="Aproximar"><i data-ic="plus"></i></button>
+    <button id="zoomReset" class="key sq" title="Centralizar"><i data-ic="center"></i></button>
+    <label class="key tog"><input type="checkbox" id="optLines" checked><i data-ic="route"></i>Rotas</label>
+    <label class="key tog"><input type="checkbox" id="optNames"><i data-ic="tag"></i>Nomes</label>
   </nav>
 </div>
 <script src="planets.js"></script>
+<script src="icons.js"></script>
 <script src="app.js"></script>
 </body>
 </html>
