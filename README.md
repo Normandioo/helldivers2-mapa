@@ -38,6 +38,7 @@ node server.js     # depois abra http://localhost:5173
 - **Fontes**: Chakra Petch e Saira Stencil One (SIL Open Font License), embutidas em `renderer/fonts`. Se a fonte FS Sinclair estiver instalada no Windows, o app usa ela no lugar.
 - **Símbolos das facções**: os do jogo, baixados ao abrir do repositório [helldivers-2/companion](https://github.com/helldivers-2/companion) (não vêm dentro do app). Sem internet, o app usa desenhos próprios.
 - **Texturas dos planetas**: ícones feitos por artistas da comunidade (helldivers.wiki.gg, licença CC-BY-SA), baixados ao abrir do repositório [helldivers-2/companion](https://github.com/helldivers-2/companion). Sem internet, o app usa a cor do bioma.
+- **Ícones das subfacções**: traçados por fãs, baixados ao abrir do repositório [parion/griffdive](https://github.com/parion/griffdive). Subfacções sem ícone usam o símbolo da facção.
 - **Nomes, setores e biomas** dos planetas: [helldivers-2/json](https://github.com/helldivers-2/json), gerados em `renderer/planets.js`.
 
 A API oficial não libera acesso direto do navegador (sem CORS), por isso as buscas passam pelo processo principal do Electron (`upstream.js`) ou pelo `server.js` no modo navegador.

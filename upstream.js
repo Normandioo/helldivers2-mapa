@@ -27,7 +27,28 @@ async function tryFetch(url, headers, ms) {
 // É baixado na hora em vez de vir embutido no app.
 const SECTORS_URL = 'https://raw.githubusercontent.com/helldivers-2/companion/main/src/_data/sectors.json';
 
+// Ícones das subfacções (traçados por fãs, repositório parion/griffdive). Também baixados na hora.
+const SUBICON_URL = 'https://raw.githubusercontent.com/parion/griffdive/main/public/images/strains/';
+const SUBICONS = ['Appropriators', 'Cyborgs', 'Incineration_Corps', 'Jet_Brigade', 'Mindless_Masses', 'Predator_Strain', 'Rupture_Strain', 'Spore_Burst_Strain', 'Vote_Snatchers'];
+async function getSubIcons() {
+  const out = {};
+  await Promise.all(SUBICONS.map(async (n) => {
+    try {
+      let txt;
+      if (process.env.HD_SUBICON_DIR) txt = require('fs').readFileSync(require('path').join(process.env.HD_SUBICON_DIR, n + '_Icon.svg'), 'utf8');
+      else {
+        const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+        try { const r = await fetch(SUBICON_URL + n + '_Icon.svg', { signal: ctl.signal, headers: { 'User-Agent': 'helldivers-mapa' } }); if (!r.ok) return; txt = await r.text(); } finally { clearTimeout(t); }
+      }
+      txt = txt.replace(/^\s*<\?xml[^>]*\?>/, '').replace(/^\s*<!DOCTYPE[^>]*>/i, '').replace(/<!--[\s\S]*?-->/g, '');
+      if (txt.length < 20000 && /^\s*<svg[\s>]/.test(txt) && !/<script|\son[a-z]+\s*=|href\s*=/i.test(txt)) out[n] = txt;
+    } catch {}
+  }));
+  return out;
+}
+
 async function getWar(path, lang = 'pt-BR') {
+  if (path === 'geo/subicons') return { source: 'comunidade', data: await getSubIcons() };
   if (path === 'geo/sectors') return { source: 'comunidade', data: await tryFetch(SECTORS_URL, { 'User-Agent': 'helldivers-mapa' }, 20000) };
   if (!ALLOWED.some((re) => re.test(path))) throw new Error('Caminho não permitido: ' + path);
   const base = process.env.HD_UPSTREAM;
