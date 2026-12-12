@@ -5,7 +5,7 @@ const os = require('os');
 const path = require('path');
 const zlib = require('zlib');
 
-const BASE = 'https://raw.githubusercontent.com/crosswaveomega/helldiversplanettable/main/src/data/';
+const BASE = 'https://raw.githubusercontent.com/crosswaveomega/helldiversplanettable/master/src/data/';
 const MAX_AGE = 6 * 3600e3;
 const KEEP_TYPES = new Set([
   'planet won', 'defense won', 'defense lost', 'invasion won', 'invasion lost', 'planet flip',
