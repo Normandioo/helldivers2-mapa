@@ -35,7 +35,15 @@ jobs:
           cache: npm
       - run: npm ci
         if: steps.check.outputs.skip != 'true'
-      - run: npx electron-builder --win nsis --publish always
+      - run: npx electron-builder --win nsis --publish never
         if: steps.check.outputs.skip != 'true'
+      - name: Publicar a Release
+        if: steps.check.outputs.skip != 'true'
+        shell: bash
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER=${{ steps.check.outputs.version }}
+          gh release create "v$VER" --target "$GITHUB_SHA" --title "Versão $VER" \
+            --notes "Baixe o arquivo Mapa-Guerra-Galactica-Setup-$VER.exe e execute. Depois de instalado, o app se atualiza sozinho." \
+            dist/*.exe dist/*.blockmap dist/latest.yml
