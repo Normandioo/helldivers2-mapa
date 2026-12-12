@@ -745,7 +745,7 @@ function biomeColor(b = '') {
 function drawEmblems(ps, sc) {
   const groups = new Map();
   for (const p of ps) {
-    if (p.owner === 1 || !p.meta?.[1] || (!p.x && !p.y)) continue;
+    if (p.owner === 1 || p.void || !p.meta?.[1] || (!p.x && !p.y)) continue;
     const g = groups.get(p.meta[1]) || { x: 0, y: 0, n: 0, f: {} };
     g.x += p.x; g.y += p.y; g.n++; g.f[p.owner] = (g.f[p.owner] || 0) + 1;
     groups.set(p.meta[1], g);
@@ -798,7 +798,7 @@ function hexPath(cx, cy, R) {
 function drawBadges(ps, pr) {
   const R = Math.max(9, Math.min(20, pr * 1.15)), near = view.z > 1.4;
   for (const p of ps) {
-    if (!p.campaign && !p.subs.length) continue;
+    if ((!p.campaign && !p.subs.length) || p.void) continue;
     const [x, y] = toScreen(p.x, p.y);
     if (x < -60 || y < -60 || x > W + 60 || y > H + 60) continue;
     const r = pr * 1.2;
@@ -826,6 +826,77 @@ function drawBadges(ps, pr) {
     ctx.restore();
   }
 }
+// Região do Void como no jogo: a área dos planetas engolidos (célula de cada planeta, como num diagrama de Voronoi),
+// preenchida de escuro estrelado e contornada em neon violeta. Calculada numa grade e convertida em contorno.
+const VOIDR = { key: null, path: null, stars: [] };
+function voidRegion(ps) {
+  const vp = ps.filter((p) => p.void && (p.x || p.y));
+  const key = vp.map((p) => p.i + ':' + p.x.toFixed(3) + ',' + p.y.toFixed(3)).join('|') + '#' + ps.length;
+  if (key === VOIDR.key) return VOIDR;
+  VOIDR.key = key; VOIDR.path = null;
+  if (!vp.length) return VOIDR;
+  const pts = ps.filter((p) => p.i !== 0 && (p.x || p.y));
+  const N = 280, x0 = -1.02, h = 2.04 / (N - 1), MAXD = 0.14 * 0.14;
+  const v = new Uint8Array((N + 2) * (N + 2));
+  const at = (i, j) => v[(j + 1) * (N + 2) + (i + 1)];
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = x0 + i * h, y = x0 + j * h; if (x * x + y * y > 1) continue;
+    let best = Infinity, bp = null;
+    for (const p of pts) { const dx = p.x - x, dy = p.y - y, d = dx * dx + dy * dy; if (d < best) { best = d; bp = p; } }
+    if (bp && bp.void && best < MAXD) v[(j + 1) * (N + 2) + (i + 1)] = 1;
+  }
+  // marching squares: liga os pontos médios das arestas onde o valor muda
+  const adj = new Map(), pos = new Map();
+  const H_ = (i, j) => 'h' + i + ',' + j, V_ = (i, j) => 'v' + i + ',' + j;
+  const link = (a, b) => { (adj.get(a) || adj.set(a, []).get(a)).push(b); (adj.get(b) || adj.set(b, []).get(b)).push(a); };
+  for (let j = -1; j < N; j++) for (let i = -1; i < N; i++) {
+    const a = at(i, j), b = at(i + 1, j), c = at(i + 1, j + 1), d = at(i, j + 1);
+    const k = a | (b << 1) | (c << 2) | (d << 3); if (k === 0 || k === 15) continue;
+    const e = [H_(i, j), V_(i + 1, j), H_(i, j + 1), V_(i, j)];
+    pos.set(e[0], [x0 + (i + 0.5) * h, x0 + j * h]); pos.set(e[1], [x0 + (i + 1) * h, x0 + (j + 0.5) * h]);
+    pos.set(e[2], [x0 + (i + 0.5) * h, x0 + (j + 1) * h]); pos.set(e[3], [x0 + i * h, x0 + (j + 0.5) * h]);
+    const T = { 1: [[3, 0]], 2: [[0, 1]], 3: [[3, 1]], 4: [[1, 2]], 5: [[3, 2], [0, 1]], 6: [[0, 2]], 7: [[3, 2]], 8: [[2, 3]], 9: [[0, 2]], 10: [[0, 3], [1, 2]], 11: [[1, 2]], 12: [[1, 3]], 13: [[0, 1]], 14: [[0, 3]] }[k];
+    for (const [m, n] of T) link(e[m], e[n]);
+  }
+  const seen = new Set(), loops = [];
+  for (const start of adj.keys()) {
+    if (seen.has(start)) continue;
+    const loop = []; let cur = start, prev = null;
+    while (cur && !seen.has(cur)) { seen.add(cur); loop.push(pos.get(cur)); const nb = adj.get(cur); const nx = nb.find((q) => q !== prev && !seen.has(q)); prev = cur; cur = nx; }
+    if (loop.length > 3) loops.push(simplify(loop, h * 0.9));
+  }
+  const path = new Path2D();
+  for (const l of loops) { path.moveTo(l[0][0], l[0][1]); for (const q of l.slice(1)) path.lineTo(q[0], q[1]); path.closePath(); }
+  VOIDR.path = path;
+  VOIDR.stars = Array.from({ length: 140 * vp.length }, () => { const p = vp[Math.floor(Math.random() * vp.length)], a = Math.random() * 6.28, d = Math.sqrt(Math.random()) * 0.14; return [p.x + Math.cos(a) * d, p.y + Math.sin(a) * d, Math.random()]; });
+  return VOIDR;
+}
+function simplify(pts, eps) {
+  if (pts.length < 4) return pts;
+  const keep = new Uint8Array(pts.length); keep[0] = keep[pts.length - 1] = 1;
+  const st = [[0, pts.length - 1]];
+  while (st.length) {
+    const [a, b] = st.pop(); let md = 0, mi = -1;
+    const [ax, ay] = pts[a], [bx, by] = pts[b], L = Math.hypot(bx - ax, by - ay) || 1e-9;
+    for (let k = a + 1; k < b; k++) { const d = Math.abs((bx - ax) * (ay - pts[k][1]) - (ax - pts[k][0]) * (by - ay)) / L; if (d > md) { md = d; mi = k; } }
+    if (md > eps) { keep[mi] = 1; st.push([a, mi], [mi, b]); }
+  }
+  return pts.filter((_, k) => keep[k]);
+}
+function drawVoid(ps, sc, t) {
+  const R = voidRegion(ps); if (!R.path) return;
+  ctx.save();
+  ctx.fillStyle = 'rgba(5,1,12,.95)'; ctx.fill(R.path, 'evenodd');
+  ctx.clip(R.path, 'evenodd');
+  for (const [x, y, k] of R.stars) { ctx.globalAlpha = 0.25 + 0.5 * Math.abs(Math.sin(t / 1300 + k * 20)); ctx.fillStyle = k > 0.8 ? '#c79bff' : '#8a7fa8'; const s2 = (k > 0.9 ? 2.2 : 1.3) / sc; ctx.fillRect(x, y, s2, s2); }
+  ctx.restore();
+  ctx.save();
+  ctx.lineJoin = 'round';
+  ctx.shadowColor = '#a43dff'; ctx.shadowBlur = 16;
+  ctx.strokeStyle = 'rgba(170,70,255,.9)'; ctx.lineWidth = 4 / sc; ctx.stroke(R.path);
+  ctx.shadowBlur = 0; ctx.strokeStyle = '#e2b8ff'; ctx.lineWidth = 1.4 / sc; ctx.stroke(R.path);
+  ctx.restore();
+}
 // Nuvem do Gloom (ocre) e névoa do Void (violeta escuro). Desenhadas numa camada à parte,
 // em meia resolução, com desfoque e textura de ruído para parecer fumaça.
 const FOG = { cv: document.createElement('canvas'), noise: null };
@@ -842,7 +913,7 @@ function fogNoise() {
   x.putImageData(im, 0, 0); FOG.noise = n; return n;
 }
 function drawFog(ps, sc, t) {
-  const gl = ps.filter((p) => p.gloom), vo = ps.filter((p) => p.void || p.gate), ex = ps.filter((p) => p.exo && !p.void);
+  const gl = ps.filter((p) => p.gloom), vo = ps.filter((p) => p.gate), ex = ps.filter((p) => p.exo && !p.void);
   if (!gl.length && !vo.length && !ex.length) return;
   const q = 0.5, fw = Math.ceil(W * q), fh = Math.ceil(H * q);
   const cv = FOG.cv; if (cv.width !== fw || cv.height !== fh) { cv.width = fw; cv.height = fh; }
@@ -931,6 +1002,7 @@ function draw(t) {
   }
   ctx.lineWidth = 1.2 / sc; ctx.strokeStyle = 'rgba(170,175,185,.6)';
   ctx.beginPath(); ctx.arc(0, 0, SEC.geo ? 1.004 : R1, 0, 7); ctx.stroke();
+  drawVoid(ps, sc, t);
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   drawFog(ps, sc, t);
   drawEmblems(ps, sc);
@@ -989,6 +1061,14 @@ function draw(t) {
     const [x, y] = toScreen(p.x, p.y);
     if (x < -60 || y < -60 || x > W + 60 || y > H + 60) continue;
     const col = faction(p.owner).color;
+    if (p.void) {
+      // dentro do Void o planeta some: só um ponto apagado e o nome em rosa
+      const rv = Math.max(2.5, pr * 0.4);
+      ctx.fillStyle = '#1c0f2c'; ctx.strokeStyle = 'rgba(190,120,255,.7)'; ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.arc(x, y, rv, 0, 7); ctx.fill(); ctx.stroke();
+      labels.push([p, x, y, rv]);
+      continue;
+    }
     const active = !!p.campaign;
     const r = active ? pr * 1.2 : pr;
     if (active && !reduce) {
@@ -1045,14 +1125,14 @@ function draw(t) {
   drawBadges(ps, pr);
 
   // Nomes em caixa alta sob o planeta, sem sobreposição
-  const prio = (p) => (S.selected === p.i ? 1e9 : 0) + (S.moPlanets.has(p.i) ? 1e8 : 0) + (p.campaign ? 1e7 : 0) + p.players;
+  const prio = (p) => (p.void ? 5e8 : 0) + (S.selected === p.i ? 1e9 : 0) + (S.moPlanets.has(p.i) ? 1e8 : 0) + (p.campaign ? 1e7 : 0) + p.players;
   labels.sort((a, b) => prio(b[0]) - prio(a[0]));
   const boxes = [];
   ctx.textAlign = 'center';
   const fs = Math.round(Math.max(10, Math.min(14, 9 + view.z)));
   for (const [p, x, y, r] of labels) {
     const active = !!p.campaign;
-    const sub = active && p.lib != null ? pct(p.lib) + ' · ' + fmtC.format(p.players) + ' HD' : '';
+    const sub = active && !p.void && p.lib != null ? pct(p.lib) + ' · ' + fmtC.format(p.players) + ' HD' : '';
     ctx.font = `600 ${fs}px 'Chakra Petch', sans-serif`;
     const name = p.name.toUpperCase();
     const w = Math.max(ctx.measureText(name).width, sub ? sub.length * 6 : 0) + 4;
@@ -1061,7 +1141,7 @@ function draw(t) {
     if (S.selected !== p.i && boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
     boxes.push(box);
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.9)'; ctx.strokeText(name, x, ly);
-    ctx.fillStyle = '#f2f4f7'; ctx.fillText(name, x, ly);
+    ctx.fillStyle = p.void ? '#e48ad6' : '#f2f4f7'; ctx.fillText(name, x, ly);
     if (sub) {
       ctx.font = `600 ${fs - 1}px sans-serif`;
       ctx.strokeText(sub, x, ly + 14); ctx.fillStyle = faction(p.enemy).color; ctx.fillText(sub, x, ly + 14);
