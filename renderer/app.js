@@ -144,11 +144,11 @@ function build(prev) {
       const was = prevOwner.get(pi.index);
       if (was != null && was !== ps.owner) {
         p.flash = performance.now();
-        if (ps.owner === 1) toast('Planeta libertado!', `${p.name} voltou para a Superterra.`, pi.index, FACTIONS[1].color);
-        else toast('Planeta perdido', `${p.name} caiu para os ${faction(ps.owner).name}.`, pi.index, faction(ps.owner).color);
+        if (ps.owner === 1) toast('Planeta libertado!', `${p.name} voltou para a Superterra.`, pi.index, FACTIONS[1].color, 1);
+        else toast('Planeta perdido', `${p.name} caiu para os ${faction(ps.owner).name}.`, pi.index, faction(ps.owner).color, ps.owner);
       }
-      if (c && !prevCamp.has(pi.index) && was === ps.owner) toast('Nova frente aberta', `${p.name} · ${faction(enemy).name}`, pi.index, faction(enemy).color);
-      if (ev && !prevEvt.has(ev.id)) { p.flash = performance.now(); toast('Defesa urgente', `${faction(ev.race).name} atacam ${p.name}.`, pi.index, faction(ev.race).color); }
+      if (c && !prevCamp.has(pi.index) && was === ps.owner) toast('Nova frente aberta', `${p.name} · ${faction(enemy).name}`, pi.index, faction(enemy).color, enemy);
+      if (ev && !prevEvt.has(ev.id)) { p.flash = performance.now(); toast('Defesa urgente', `${faction(ev.race).name} atacam ${p.name}.`, pi.index, faction(ev.race).color, ev.race); }
     }
   }
   // Mantém o brilho de mudança em andamento
@@ -207,8 +207,8 @@ function decodeTask(t, prog) {
   switch (t.type) {
     case 11: return { icon: 'attack', text: `Libertar ${pname(planet)}`, planet, done: prog >= 1, frac: null };
     case 13: return { icon: 'planet', text: `Manter ${pname(planet)} sob controle`, planet, done: prog >= 1, frac: null };
-    case 12: return { icon: 'shield', text: `Defender ${goal} planeta(s) contra ${enemy}`, done: prog >= goal, frac: goal ? prog / goal : null, prog, goal };
-    case 3: return { icon: 'crosshair', text: `Eliminar ${fmt.format(goal)} ${enemy}`, done: prog >= goal, frac: goal ? prog / goal : null, prog, goal };
+    case 12: return { fac: race, icon: 'shield', text: `Defender ${goal} planeta(s) contra ${enemy}`, done: prog >= goal, frac: goal ? prog / goal : null, prog, goal };
+    case 3: return { fac: race, icon: 'crosshair', text: `Eliminar ${fmt.format(goal)} ${enemy}`, done: prog >= goal, frac: goal ? prog / goal : null, prog, goal };
     case 2: return { icon: 'rocket', text: `Coletar ${fmt.format(goal)} itens`, done: prog >= goal, frac: goal ? prog / goal : null, prog, goal };
     default:
       return { text: planet ? `Objetivo em ${pname(planet)}` : `Objetivo (tipo ${t.type})`, planet, done: goal ? prog >= goal : prog >= 1, frac: goal ? prog / goal : null, prog, goal };
@@ -246,7 +246,7 @@ function renderMO() {
       } else proj = `<div class="proj"><span>Calculando ritmo…</span><span>${fmt.format(p.players)} Helldivers</span></div>`;
       sub = `<div class="bar big"><div style="width:${p.lib * 100}%;background:${col}"></div><span>${pct(p.lib)} ${p.kind === 'defesa' ? 'defendido' : 'libertado'}</span></div>${proj}`;
     } else if (p) sub = `<div class="proj"><span>Controle: <b style="color:${faction(p.owner).color}">${esc(faction(p.owner).name)}</b></span><span>${fmt.format(p.players)} Helldivers</span></div>`;
-    return `<li class="${d.done ? 'done' : ''}" ${d.planet != null ? `data-planet="${d.planet}"` : ''}><span class="opt">${optLabel} ${k + 1}</span><div class="t"><span class="ck">${d.done ? ic('check') : ''}</span><span>${ic(d.icon || 'target', 'tt')}${d.planet != null ? esc(d.text).replace(esc(pname(d.planet)), `<b>${esc(pname(d.planet))}</b>`) : esc(d.text)}</span></div>${sub}</li>`;
+    return `<li class="${d.done ? 'done' : ''}" ${d.planet != null ? `data-planet="${d.planet}"` : ''}><span class="opt">${optLabel} ${k + 1}</span><div class="t"><span class="ck">${d.done ? ic('check') : ''}</span><span>${d.fac && FACTIONS[d.fac] ? fic(d.fac, 'tt') : ic(d.icon || 'target', 'tt')}${d.planet != null ? esc(d.text).replace(esc(pname(d.planet)), `<b>${esc(pname(d.planet))}</b>`) : esc(d.text)}</span></div>${sub}</li>`;
   }).join('');
   const rw = s.rewards?.length ? s.rewards : s.reward ? [s.reward] : [];
   $('moReward').innerHTML = rw.length ? `${ic('medal', 'big')}<span>Recompensa<br>${rw.some((r) => r.type === 1) ? 'Medalhas' : 'Itens'}</span><b>${rw.map((r) => fmt.format(r.amount)).join(' + ')}</b>` : '';
@@ -257,11 +257,13 @@ $('moTasks').addEventListener('click', (e) => { const li = e.target.closest('li[
 
 /* ================= Painéis ================= */
 const ICONS = {
-  1: '<path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="currentColor"/>',
-  2: '<path d="M12 3c3 0 5 2.5 5 6 0 2-1 3.5-2 4.5l3 2-1 1.5-3-2c-.6 2.5-1.2 5-2 6-.8-1-1.4-3.5-2-6l-3 2-1-1.5 3-2C8 12.5 7 11 7 9c0-3.5 2-6 5-6z" fill="currentColor"/>',
-  3: '<path d="M12 2l2 3h4l-1 4 3 3-3 3 1 4h-4l-2 3-2-3H6l1-4-3-3 3-3-1-4h4z M12 9a3 3 0 100 6 3 3 0 000-6z" fill="currentColor" fill-rule="evenodd"/>',
-  4: '<path d="M2 12c3-5 7-7 10-7s7 2 10 7c-3 5-7 7-10 7s-7-2-10-7z M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7z" fill="currentColor" fill-rule="evenodd"/>',
+  1: '<path fill-rule="evenodd" fill="currentColor" d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z M12 6.5l1.6 3.4 3.7.4-2.8 2.5.8 3.6L12 14.6l-3.3 1.8.8-3.6-2.8-2.5 3.7-.4z"/>',
+  2: '<path fill-rule="evenodd" fill="currentColor" d="M12 4c3.3 0 6 2.7 6 6.5 0 3.5-2.5 6.5-6 9.5-3.5-3-6-6-6-9.5C6 6.7 8.7 4 12 4z M9.5 8.7a1.4 1.4 0 100 2.8 1.4 1.4 0 000-2.8z M14.5 8.7a1.4 1.4 0 100 2.8 1.4 1.4 0 000-2.8z M7.2 4.6L4 1.6 2.9 2.9l3.3 3z M16.8 4.6L20 1.6l1.1 1.3-3.3 3z M5.8 11H1.5v1.6h4.5z M18.2 11h4.3v1.6H18z M6.6 15.2l-3.4 2.2.9 1.3 3.4-2.2z M17.4 15.2l3.4 2.2-.9 1.3-3.4-2.2z"/>',
+  3: '<path fill-rule="evenodd" fill="currentColor" d="M11 1h2v2.5h-2z M5 4h14v10l-2 2v5H7v-5l-2-2z M7.5 7.5h3.6v3H7.5z M12.9 7.5h3.6v3h-3.6z M8.8 16.5h1.6v3H8.8z M11.2 16.5h1.6v3h-1.6z M13.6 16.5h1.6v3h-1.6z"/>',
+  4: '<path fill-rule="evenodd" fill="currentColor" d="M2 9.5C5 5 9 3 12 3s7 2 10 6.5C19 14 15 16 12 16s-7-2-10-6.5z M12 6.3a3.2 3.2 0 100 6.4 3.2 3.2 0 000-6.4z M6.6 16.6L4.5 22h1.7l2.2-4.7z M11.2 17.4h1.6V22h-1.6z M17.4 16.6l2.1 5.4h-1.7l-2.2-4.7z"/>',
 };
+const fic = (f, cls = '') => FACTIONS[f] ? `<svg class="ic f ${cls}" viewBox="0 0 24 24" style="color:${FACTIONS[f].color}" aria-label="${FACTIONS[f].name}">${ICONS[f]}</svg>` : '';
+const ICON_PATH = Object.fromEntries(Object.entries(ICONS).map(([k, v]) => [k, new Path2D(v.match(/ d="([^"]+)"/)[1])]));
 function renderHeader() {
   const all = [...S.planets.values()];
   const total = all.reduce((a, p) => a + p.players, 0);
@@ -270,7 +272,7 @@ function renderHeader() {
   for (const p of all) { byF[p.owner] = (byF[p.owner] || 0) + 1; const f = p.campaign ? p.enemy : 1; plF[f] = (plF[f] || 0) + p.players; }
   S.plF = plF;
   $('factionBar').innerHTML = [1, 2, 3, 4].map((f) => `<div title="${FACTIONS[f].name}: ${byF[f]} planetas" style="width:${(byF[f] / all.length) * 100}%;background:${FACTIONS[f].color}"></div>`).join('');
-  $('factionLegend').innerHTML = [1, 2, 3, 4].map((f) => `<span><i class="dot" style="background:${FACTIONS[f].color}"></i>${FACTIONS[f].name}<b>${byF[f]} planetas</b></span>`).join('');
+  $('factionLegend').innerHTML = [1, 2, 3, 4].map((f) => `<span>${fic(f)}${FACTIONS[f].name}<b>${byF[f]} planetas</b></span>`).join('');
   const label = { 2: 'Contra Terminídeos', 3: 'Contra Autômatos', 4: 'Contra Iluminados' };
   $('factionRows').innerHTML = [2, 3, 4].map((f) => `<div class="frow" style="color:${FACTIONS[f].color}"><svg viewBox="0 0 24 24">${ICONS[f]}</svg><span>${label[f]}</span><b>${fmt.format(plF[f])}</b></div>`).join('');
   renderDonut(all, total);
@@ -356,7 +358,7 @@ function animateNumber(el, to) {
 }
 
 const FILTERS = [[0, 'Todas'], [2, 'Terminídeos'], [3, 'Autômatos'], [4, 'Iluminados']];
-$('frontFilter').innerHTML = FILTERS.map(([f, n]) => `<button role="tab" data-f="${f}" aria-selected="${f === 0}">${n}</button>`).join('');
+$('frontFilter').innerHTML = FILTERS.map(([f, n]) => `<button role="tab" data-f="${f}" aria-selected="${f === 0}">${fic(f)}${n}</button>`).join('');
 $('frontFilter').addEventListener('click', (e) => {
   const b = e.target.closest('button'); if (!b) return;
   S.filter = +b.dataset.f;
@@ -383,7 +385,7 @@ function renderFronts() {
     const tags = (S.moPlanets.has(p.i) ? `<em class="mo">${ic('target')}ORDEM</em>` : '') + (p.event ? `<em>${ic('shield')}DEFESA</em>` : '');
     return `<li data-i="${p.i}" class="${S.selected === p.i ? 'sel' : ''}">
       <span class="stripe" style="background:${col}"></span>
-      <span class="nm">${ic(p.event ? 'shield' : 'attack')}${esc(p.name)} ${tags}</span>
+      <span class="nm">${fic(p.enemy)}${esc(p.name)} ${tags}</span>
       <span class="pl">${ic('helmet')}${fmt.format(p.players)}</span>
       <span class="meta"><span class="bar"><div style="width:${(p.lib || 0) * 100}%;background:${col}"></div></span><span>${pct(p.lib || 0)}</span><span style="grid-column:1/3">${etaText(p)}</span></span>
     </li>`;
@@ -452,9 +454,9 @@ function renderDetail() {
     <div class="dsub"><span>${ic('sector')}Setor ${esc(m[1] || '—')}</span><span>${ic('leaf')}${esc(biome)}</span>${S.moPlanets.has(p.i) ? `<b style="color:var(--acc)">${ic('target')}Alvo da Ordem Principal</b>` : ''}</div>
     ${main}
     <dl class="dgrid">
-      <div><dt>${ic('flag')}Controle</dt><dd style="color:${own.color}">${esc(own.name)}</dd></div>
+      <div><dt>${ic('flag')}Controle</dt><dd style="color:${own.color}">${fic(p.owner)}${esc(own.name)}</dd></div>
       <div><dt>${ic('helmet')}Helldivers aqui</dt><dd>${fmt.format(p.players)}</dd></div>
-      ${p.campaign ? `<div><dt>${ic('attack')}Inimigo</dt><dd style="color:${en.color}">${esc(en.name)}</dd></div>` : ''}
+      ${p.campaign ? `<div><dt>${ic('attack')}Inimigo</dt><dd style="color:${en.color}">${fic(p.enemy)}${esc(en.name)}</dd></div>` : ''}
       <div><dt>${ic('regen')}Regeneração</dt><dd>${pct((p.regen * 3600) / p.maxHealth, 2)}/h</dd></div>
       ${evt}
       <div><dt>${ic('spark')}Efeitos ativos</dt><dd>${p.effects}</dd></div>
@@ -465,11 +467,12 @@ function renderDetail() {
 $('closeDetail').addEventListener('click', () => { S.selected = null; $('detail').hidden = true; renderFronts(); });
 
 const TOAST_IC = { 'Nova Ordem Principal': 'target', 'Novo despacho': 'radio', 'Planeta libertado!': 'flag', 'Planeta perdido': 'warn', 'Nova frente aberta': 'attack', 'Defesa urgente': 'shield', 'Atualização pronta': 'refresh' };
-function toast(title, body, planet, color) {
+function toast(title, body, planet, color, fac) {
   const el = document.createElement('div');
   el.className = 'toast';
   el.style.borderLeftColor = color || 'var(--acc)';
-  el.innerHTML = `<b>${ic(TOAST_IC[title] || 'warn')}${esc(title)}</b>${esc(body)}`;
+  el.innerHTML = `${fac && FACTIONS[fac] ? fic(fac, 'tbig') : ''}<div><b>${ic(TOAST_IC[title] || 'warn')}${esc(title)}</b>${esc(body)}</div>`;
+  if (fac) el.classList.add('wf');
   if (planet != null) el.addEventListener('click', () => focusPlanet(planet));
   $('toasts').prepend(el);
   while ($('toasts').children.length > 4) $('toasts').lastChild.remove();
@@ -653,6 +656,27 @@ function biomeColor(b = '') {
   return '#b9c2cc';
 }
 
+// Símbolo da facção no meio de cada setor dominado pelo inimigo
+function drawEmblems(ps, sc) {
+  const groups = new Map();
+  for (const p of ps) {
+    if (p.owner === 1 || !p.meta?.[1] || (!p.x && !p.y)) continue;
+    const g = groups.get(p.meta[1]) || { x: 0, y: 0, n: 0, f: {} };
+    g.x += p.x; g.y += p.y; g.n++; g.f[p.owner] = (g.f[p.owner] || 0) + 1;
+    groups.set(p.meta[1], g);
+  }
+  const size = Math.max(18, Math.min(44, sc * 0.075));
+  for (const g of groups.values()) {
+    const f = +Object.entries(g.f).sort((a, b) => b[1] - a[1])[0][0];
+    const path = ICON_PATH[f]; if (!path) continue;
+    const [x, y] = toScreen(g.x / g.n, g.y / g.n);
+    if (x < -50 || y < -50 || x > W + 50 || y > H + 50) continue;
+    ctx.save();
+    ctx.translate(x - size / 2, y - size / 2); ctx.scale(size / 24, size / 24);
+    ctx.globalAlpha = 0.7; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.stroke(path); ctx.fillStyle = faction(f).color; ctx.fill(path, 'evenodd');
+    ctx.restore();
+  }
+}
 function draw(t) {
   const k = reduce ? 1 : 0.15;
   view.x += (view.tx - view.x) * k; view.y += (view.ty - view.y) * k; view.z += (view.tz - view.z) * k;
@@ -689,6 +713,7 @@ function draw(t) {
   ctx.lineWidth = 1.2 / sc; ctx.strokeStyle = 'rgba(170,175,185,.6)';
   ctx.beginPath(); ctx.arc(0, 0, SEC.geo ? 1.004 : R1, 0, 7); ctx.stroke();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawEmblems(ps, sc);
 
   // Rotas de suprimento: brilho na cor do dono quando os dois lados são da mesma facção
   if ($('optLines').checked) {
@@ -852,7 +877,7 @@ cv.addEventListener('pointermove', (e) => {
   const ctl = faction(p.owner);
   tip.innerHTML = `<b>${esc(p.name)}</b><span>${esc(p.meta?.[1] ? 'Setor ' + p.meta[1] : '')}</span><br>
     ${ic('flag')}
-    Controle: <span style="color:${ctl.color}">${esc(ctl.name)}</span><br>
+    Controle: <span style="color:${ctl.color}">${fic(p.owner)}${esc(ctl.name)}</span><br>
     ${p.lib != null ? `${p.kind === 'defesa' ? 'Defesa' : 'Libertação'}: <b style="display:inline;color:${faction(p.enemy).color}">${pct(p.lib)}</b><br>` : ''}
     ${ic('helmet')}Helldivers: ${fmt.format(p.players)}`;
   tip.hidden = false;

@@ -229,4 +229,11 @@ h1 { margin: 0; font-family: var(--stencil) !important; font-size: 34px; line-he
 .gev small, .news time { display: flex; align-items: center; }
 #tip .ic { color: var(--mute); width: 13px; height: 13px; }
 #drawer:not([hidden]) ~ #hudBottom .tog, #drawer:not([hidden]) ~ #hudBottom .searchBox { display: none; }
-#search { width: 180px; }
+#search { width: 190px; }
+.chips button { display: inline-flex; align-items: center; }
+.chips button .ic { width: 15px; height: 15px; margin-right: 5px; }
+.flegend .ic { width: 14px; height: 14px; margin-right: 6px; }
+.fronts .nm .ic.f { width: 17px; height: 17px; }
+.dgrid dd .ic.f, #tip .ic.f { width: 14px; height: 14px; margin-right: 4px; }
+.toast.wf { display: flex; gap: 10px; align-items: flex-start; }
+.toast .ic.tbig { width: 30px; height: 30px; margin: 2px 0 0; }
