@@ -1,0 +1,786 @@
+{
+'use strict';
+
+/* ================= Configuração ================= */
+const FACTIONS = {
+  1: { name: 'Superterra', short: 'Superterra', color: '#4fb3ff' },
+  2: { name: 'Terminídeos', short: 'Terminídeos', color: '#ffb020' },
+  3: { name: 'Autômatos', short: 'Autômatos', color: '#ff4a3d' },
+  4: { name: 'Iluminados', short: 'Iluminados', color: '#b06bff' },
+};
+const POLL = { status: 20e3, assign: 60e3, news: 60e3, summary: 120e3, info: 600e3 };
+const HIST_KEY = 'hd-hist-v1';
+const SNAP_KEY = 'hd-snap-v1';
+const $ = (id) => document.getElementById(id);
+const P = window.HD_PLANETS || {};
+const fmt = new Intl.NumberFormat('pt-BR');
+const fmtC = new Intl.NumberFormat('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
+const pct = (v, d = 1) => (v * 100).toFixed(d).replace('.', ',') + '%';
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+// O jogo marca destaques como <i=1>texto</i>: escapamos tudo e só então trocamos por negrito.
+const richText = (s) => esc(s).replace(/&lt;i=\d+&gt;(.*?)&lt;\/i&gt;/g, '<b>$1</b>');
+const faction = (id) => FACTIONS[id] || { name: 'Desconhecido', short: '?', color: '#8592a6' };
+const ENV_PT = { acid_storms: 'Tempestades ácidas', blizzards: 'Nevascas', extreme_cold: 'Frio extremo', fire_tornadoes: 'Tornados de fogo', intense_heat: 'Calor intenso', ion_storms: 'Tempestades iônicas', meteor_storms: 'Chuva de meteoros', rainstorms: 'Tempestades', sandstorms: 'Tempestades de areia', thick_fog: 'Neblina densa', tremors: 'Tremores', volcanic_activity: 'Atividade vulcânica', normal_temp: 'Temperatura normal' };
+const pname = (i) => (P[i] ? P[i][0] : 'Planeta ' + i);
+
+/* ================= Estado ================= */
+const S = {
+  warId: null, info: null, status: null, assign: [], news: [], summary: null,
+  fetchedAt: 0, source: '', planets: new Map(), fronts: [], moPlanets: new Set(),
+  hist: loadJSON(HIST_KEY, {}), selected: null, hover: null, filter: 0, lastOk: 0, firstLoad: true,
+};
+function loadJSON(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } }
+function saveJSON(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+
+/* Tempo: o jogo conta segundos desde o início da guerra. */
+const warNow = () => (S.status ? S.status.time + (Date.now() - S.fetchedAt) / 1000 : 0);
+const realFromWar = (wt) => Date.now() + (wt - warNow()) * 1000;
+function dur(sec) {
+  if (!isFinite(sec)) return '—';
+  sec = Math.max(0, Math.round(sec));
+  const d = Math.floor(sec / 86400), h = Math.floor((sec % 86400) / 3600), m = Math.floor((sec % 3600) / 60);
+  if (d) return `${d}d ${h}h`;
+  if (h) return `${h}h ${String(m).padStart(2, '0')}m`;
+  return `${m}m ${String(sec % 60).padStart(2, '0')}s`;
+}
+const dateFmt = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+
+/* ================= Rede ================= */
+async function get(path) {
+  const r = window.hd ? await window.hd.get(path) : await fetch('/api/' + path).then((x) => x.json());
+  if (!r.ok) throw new Error(r.error || 'falha');
+  S.source = r.source;
+  return r.data;
+}
+
+async function loadInfo() {
+  const id = await get('WarSeason/current/WarID');
+  S.warId = id.id;
+  S.info = await get(`WarSeason/${S.warId}/WarInfo`);
+}
+async function loadStatus() {
+  const st = await get(`WarSeason/${S.warId}/Status`);
+  const prev = S.status;
+  S.status = st;
+  S.fetchedAt = Date.now();
+  S.lastOk = Date.now();
+  build(prev);
+  saveJSON(SNAP_KEY, { warId: S.warId, info: S.info, status: S.status, assign: S.assign, news: S.news, summary: S.summary, at: S.fetchedAt });
+}
+async function loadAssign() {
+  const a = await get(`v2/Assignment/War/${S.warId}`);
+  const before = new Set(S.assign.map((x) => x.id32));
+  S.assign = a || [];
+  if (!S.firstLoad) for (const x of S.assign) if (!before.has(x.id32)) toast('Nova Ordem Principal', x.setting?.overrideTitle || '', null, '#ffe200');
+  computeMO();
+  renderMO();
+}
+async function loadNews() {
+  const n = await get(`NewsFeed/${S.warId}`);
+  const known = new Set(S.news.map((x) => x.id));
+  S.news = (n || []).sort((a, b) => b.published - a.published);
+  if (!S.firstLoad) for (const x of S.news) if (!known.has(x.id)) toast('Novo despacho', (x.message || '').split('\n')[0].slice(0, 120), null, '#ffe200');
+  renderNews();
+}
+async function loadSummary() { S.summary = await get(`Stats/war/${S.warId}/summary`); renderStats(); }
+
+function every(fn, ms) {
+  const run = async () => {
+    try { await fn(); setLive(true); } catch (e) { setLive(false, e.message); }
+    setTimeout(run, ms);
+  };
+  setTimeout(run, ms);
+}
+
+function setLive(ok, msg) {
+  const el = $('live');
+  if (ok) {
+    el.className = 'live'; $('liveText').textContent = 'Ao vivo'; $('banner').hidden = true;
+  } else {
+    el.className = 'live err'; $('liveText').textContent = 'Sem sinal';
+    const when = S.lastOk ? ` Mostrando dados de ${new Date(S.lastOk).toLocaleTimeString('pt-BR')}.` : '';
+    $('banner').textContent = `Não foi possível atualizar (${msg}).${when} Tentando de novo…`;
+    $('banner').hidden = false;
+  }
+}
+
+/* ================= Modelo ================= */
+function build(prev) {
+  const st = S.status, info = S.info;
+  const prevOwner = new Map((prev?.planetStatus || []).map((p) => [p.index, p.owner]));
+  const prevCamp = new Set((prev?.campaigns || []).map((c) => c.planetIndex));
+  const prevEvt = new Set((prev?.planetEvents || []).map((e) => e.id));
+  const camps = new Map(st.campaigns.map((c) => [c.planetIndex, c]));
+  const events = new Map(st.planetEvents.map((e) => [e.planetIndex, e]));
+  const regions = new Map();
+  for (const r of st.planetRegions || []) { if (!regions.has(r.planetIndex)) regions.set(r.planetIndex, []); regions.get(r.planetIndex).push(r); }
+  const regionInfo = new Map((info.planetRegions || []).map((r) => [r.planetIndex + ':' + r.regionIndex, r]));
+  const effects = new Map();
+  for (const e of st.planetActiveEffects || []) effects.set(e.index, (effects.get(e.index) || 0) + 1);
+  const statusBy = new Map(st.planetStatus.map((p) => [p.index, p]));
+  const now = warNow();
+  const planets = new Map();
+
+  for (const pi of info.planetInfos) {
+    const ps = statusBy.get(pi.index);
+    if (!ps || pi.disabled) continue;
+    const c = camps.get(pi.index), ev = events.get(pi.index);
+    let lib = null, kind = null, enemy = ps.owner;
+    if (ev) { kind = 'defesa'; enemy = ev.race; lib = 1 - ev.health / ev.maxHealth; }
+    else if (c) { kind = ps.owner === 1 ? 'defesa' : 'libertação'; enemy = ps.owner === 1 ? c.race : ps.owner; lib = 1 - ps.health / pi.maxHealth; }
+    const p = {
+      i: pi.index, sector: pi.sector, x: pi.position.x, y: pi.position.y, name: pname(pi.index), meta: P[pi.index] || null,
+      owner: ps.owner, health: ps.health, maxHealth: pi.maxHealth, players: ps.players, regen: ps.regenPerSecond,
+      waypoints: pi.waypoints, campaign: c || null, event: ev || null, kind, enemy, lib,
+      regions: (regions.get(pi.index) || []).map((r) => ({ ...r, max: regionInfo.get(pi.index + ':' + r.regionIndex)?.maxHealth || 0 })),
+      effects: effects.get(pi.index) || 0, flash: 0,
+    };
+    if (lib != null) recordHist(p, now);
+    planets.set(pi.index, p);
+
+    // Notificações de mudanças
+    if (prev) {
+      const was = prevOwner.get(pi.index);
+      if (was != null && was !== ps.owner) {
+        p.flash = performance.now();
+        if (ps.owner === 1) toast('Planeta libertado!', `${p.name} voltou para a Superterra.`, pi.index, FACTIONS[1].color);
+        else toast('Planeta perdido', `${p.name} caiu para os ${faction(ps.owner).name}.`, pi.index, faction(ps.owner).color);
+      }
+      if (c && !prevCamp.has(pi.index) && was === ps.owner) toast('Nova frente aberta', `${p.name} · ${faction(enemy).name}`, pi.index, faction(enemy).color);
+      if (ev && !prevEvt.has(ev.id)) { p.flash = performance.now(); toast('Defesa urgente', `${faction(ev.race).name} atacam ${p.name}.`, pi.index, faction(ev.race).color); }
+    }
+  }
+  // Mantém o brilho de mudança em andamento
+  for (const [i, p] of planets) { const old = S.planets.get(i); if (old && old.flash && !p.flash) p.flash = old.flash; }
+  S.planets = planets;
+  S.fronts = [...planets.values()].filter((p) => p.campaign);
+  buildSectors(); sectorStates();
+  for (const p of S.fronts) p.rate = rateOf(p.i);
+  pruneHist(now);
+  computeMO();
+  renderHeader();
+  renderFronts();
+  renderMO();
+  renderEvents();
+  if (S.selected != null) renderDetail();
+  $('source').textContent = 'Fonte: API ' + (S.source || '—');
+  $('updated').textContent = 'Atualizado ' + new Date().toLocaleTimeString('pt-BR');
+  fillSearch();
+  S.firstLoad = false;
+}
+
+/* Histórico de progresso para calcular velocidade (%/h) e previsão */
+function recordHist(p, now) {
+  const key = (p.event ? 'e' + p.event.id : 'c' + p.campaign?.id) || 'p' + p.i;
+  const h = (S.hist[p.i] ||= { key, s: [] });
+  if (h.key !== key) { h.key = key; h.s = []; }
+  const last = h.s[h.s.length - 1];
+  if (!last || now - last[0] >= 15) h.s.push([Math.round(now), +p.lib.toFixed(6)]);
+}
+function pruneHist(now) {
+  for (const k of Object.keys(S.hist)) {
+    S.hist[k].s = S.hist[k].s.filter((x) => now - x[0] < 7200);
+    if (!S.hist[k].s.length || !S.planets.get(+k)?.campaign) delete S.hist[k];
+  }
+  saveJSON(HIST_KEY, S.hist);
+}
+function rateOf(i) {
+  // Velocidade em fração por hora, usando os últimos ~30 min.
+  const s = S.hist[i]?.s; if (!s || s.length < 2) return null;
+  const end = s[s.length - 1];
+  let start = s[0];
+  for (const x of s) if (end[0] - x[0] <= 1800) { start = x; break; }
+  const dt = end[0] - start[0];
+  if (dt < 90) return null;
+  return ((end[1] - start[1]) / dt) * 3600;
+}
+
+/* ================= Ordem Principal ================= */
+function decodeTask(t, prog) {
+  const v = {};
+  t.valueTypes.forEach((vt, k) => { if (!(vt in v)) v[vt] = t.values[k]; });
+  const planet = v[12] != null && v[12] !== 0 ? v[12] : (t.type === 11 || t.type === 13 ? t.values[2] : null);
+  const goal = v[3] || 0;
+  const race = v[1];
+  const enemy = race && FACTIONS[race] ? FACTIONS[race].name : 'inimigos';
+  switch (t.type) {
+    case 11: return { text: `Libertar ${pname(planet)}`, planet, done: prog >= 1, frac: null };
+    case 13: return { text: `Manter ${pname(planet)} sob controle`, planet, done: prog >= 1, frac: null };
+    case 12: return { text: `Defender ${goal} planeta(s) contra ${enemy}`, done: prog >= goal, frac: goal ? prog / goal : null, prog, goal };
+    case 3: return { text: `Eliminar ${fmt.format(goal)} ${enemy}`, done: prog >= goal, frac: goal ? prog / goal : null, prog, goal };
+    case 2: return { text: `Coletar ${fmt.format(goal)} itens`, done: prog >= goal, frac: goal ? prog / goal : null, prog, goal };
+    default:
+      return { text: planet ? `Objetivo em ${pname(planet)}` : `Objetivo (tipo ${t.type})`, planet, done: goal ? prog >= goal : prog >= 1, frac: goal ? prog / goal : null, prog, goal };
+  }
+}
+function computeMO() {
+  S.moPlanets = new Set();
+  for (const a of S.assign) for (const t of a.setting?.tasks || []) {
+    const d = decodeTask(t, 0);
+    if (d.planet != null) S.moPlanets.add(d.planet);
+  }
+}
+function renderMO() {
+  const a = S.assign[0];
+  $('moCard').hidden = !a;
+  if (!a) return;
+  const s = a.setting || {};
+  $('moTitle').textContent = s.overrideTitle || 'Ordem Principal';
+  $('moBrief').innerHTML = richText(s.overrideBrief || s.taskDescription || '');
+  $('moTasks').innerHTML = (s.tasks || []).map((t, k) => {
+    const d = decodeTask(t, a.progress?.[k] ?? 0);
+    const p = d.planet != null ? S.planets.get(d.planet) : null;
+    let sub = '';
+    if (d.frac != null) sub = `<div class="bar"><div style="width:${Math.min(100, d.frac * 100)}%;background:var(--acc)"></div></div><small class="muted">${fmt.format(d.prog)} / ${fmt.format(d.goal)} · ${pct(Math.min(1, d.frac))}</small>`;
+    else if (p && p.lib != null) sub = `<div class="bar"><div style="width:${p.lib * 100}%;background:${faction(p.enemy).color}"></div></div><small class="muted">${p.kind === 'defesa' ? 'Defesa' : 'Libertação'} ${pct(p.lib)} · ${fmt.format(p.players)} Helldivers</small>`;
+    else if (p) sub = `<small class="muted">Controle: ${esc(faction(p.owner).name)}</small>`;
+    return `<li class="${d.done ? 'done' : ''}" ${d.planet != null ? `data-planet="${d.planet}"` : ''}><div class="t"><span class="ck">${d.done ? '✓' : ''}</span><span>${esc(d.text)}</span></div>${sub}</li>`;
+  }).join('');
+  const rw = s.rewards?.length ? s.rewards : s.reward ? [s.reward] : [];
+  $('moReward').innerHTML = rw.length ? 'Recompensa: ' + rw.map((r) => `<b>${fmt.format(r.amount)}</b> ${r.type === 1 ? 'medalhas' : 'itens'}`).join(' + ') : '';
+}
+$('moTasks').addEventListener('click', (e) => { const li = e.target.closest('li[data-planet]'); if (li) focusPlanet(+li.dataset.planet); });
+
+/* ================= Painéis ================= */
+function renderHeader() {
+  const all = [...S.planets.values()];
+  const total = all.reduce((a, p) => a + p.players, 0);
+  animateNumber($('totalPlayers'), total);
+  const byF = { 1: 0, 2: 0, 3: 0, 4: 0 }, plF = { 2: 0, 3: 0, 4: 0 };
+  for (const p of all) { byF[p.owner] = (byF[p.owner] || 0) + 1; if (p.campaign && plF[p.enemy] != null) plF[p.enemy] += p.players; }
+  $('factionBar').innerHTML = [1, 2, 3, 4].map((f) => `<div title="${FACTIONS[f].name}: ${byF[f]} planetas" style="width:${(byF[f] / all.length) * 100}%;background:${FACTIONS[f].color}"></div>`).join('');
+  $('factionLegend').innerHTML = [1, 2, 3, 4].map((f) => `<span><i class="dot" style="background:${FACTIONS[f].color}"></i>${FACTIONS[f].name}<b>${byF[f]} planetas${f > 1 ? ' · ' + fmtC.format(plF[f]) + ' em combate' : ''}</b></span>`).join('');
+}
+function animateNumber(el, to) {
+  const from = +el.dataset.v || 0; el.dataset.v = to;
+  const t0 = performance.now();
+  const step = (t) => { const k = Math.min(1, (t - t0) / 900); el.textContent = fmt.format(Math.round(from + (to - from) * (1 - (1 - k) ** 3))); if (k < 1) requestAnimationFrame(step); };
+  requestAnimationFrame(step);
+}
+
+const FILTERS = [[0, 'Todas'], [2, 'Terminídeos'], [3, 'Autômatos'], [4, 'Iluminados']];
+$('frontFilter').innerHTML = FILTERS.map(([f, n]) => `<button role="tab" data-f="${f}" aria-selected="${f === 0}">${n}</button>`).join('');
+$('frontFilter').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  S.filter = +b.dataset.f;
+  for (const x of $('frontFilter').children) x.setAttribute('aria-selected', x === b);
+  renderFronts();
+});
+function etaText(p) {
+  if (p.rate == null) return '<span class="muted">calculando ritmo…</span>';
+  const r = p.rate;
+  const rs = `<span class="${r >= 0 ? 'up' : 'down'}">${r >= 0 ? '▲' : '▼'} ${pct(Math.abs(r), 2)}/h</span>`;
+  if (r <= 0) return rs + (p.kind === 'defesa' ? ' · perdendo' : ' · estagnado');
+  const eta = ((1 - p.lib) / r) * 3600;
+  if (p.event) {
+    const left = p.event.expireTime - warNow();
+    return rs + (eta < left ? ` · vitória em ${dur(eta)}` : ` · falta ritmo (${dur(left)} restantes)`);
+  }
+  return rs + ` · ${dur(eta)}`;
+}
+function renderFronts() {
+  const list = S.fronts.filter((p) => !S.filter || p.enemy === S.filter).sort((a, b) => (S.moPlanets.has(b.i) - S.moPlanets.has(a.i)) || b.players - a.players);
+  $('frontCount').textContent = `(${S.fronts.length})`;
+  $('fronts').innerHTML = list.map((p) => {
+    const col = faction(p.enemy).color;
+    const tags = (S.moPlanets.has(p.i) ? '<em class="mo">ORDEM</em>' : '') + (p.event ? '<em>DEFESA</em>' : '');
+    return `<li data-i="${p.i}" class="${S.selected === p.i ? 'sel' : ''}">
+      <span class="stripe" style="background:${col}"></span>
+      <span class="nm">${esc(p.name)} ${tags}</span>
+      <span class="pl">${fmt.format(p.players)} HD</span>
+      <span class="meta"><span class="bar"><div style="width:${(p.lib || 0) * 100}%;background:${col}"></div></span><span>${pct(p.lib || 0)}</span><span style="grid-column:1/3">${etaText(p)}</span></span>
+    </li>`;
+  }).join('') || '<li class="muted" style="display:block">Nenhuma frente para este filtro.</li>';
+}
+$('fronts').addEventListener('click', (e) => { const li = e.target.closest('li[data-i]'); if (li) focusPlanet(+li.dataset.i); });
+
+function renderEvents() {
+  const ev = (S.status?.globalEvents || []).filter((g) => g.title || g.message);
+  $('gEvents').innerHTML = ev.map((g, k) => `<div class="gev" data-k="${k}"><h3>${esc(g.title || 'Comunicado do Alto Comando')}</h3><p>${richText(g.message)}</p>${(g.message || '').length > 280 ? '<button>Ler tudo</button>' : ''}</div>`).join('');
+}
+$('gEvents').addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') { const g = e.target.closest('.gev'); g.classList.toggle('open'); e.target.textContent = g.classList.contains('open') ? 'Mostrar menos' : 'Ler tudo'; } });
+
+function renderNews() {
+  $('news').innerHTML = S.news.slice(0, 8).map((n) => `<li><time>${dateFmt.format(realFromWar(n.published))}</time>${richText(n.message)}</li>`).join('') || '<li class="muted">Sem despachos recentes.</li>';
+}
+function renderStats() {
+  const g = S.summary?.galaxy_stats; if (!g) return;
+  const rows = [
+    ['Missões vencidas', g.missionsWon], ['Missões perdidas', g.missionsLost], ['Taxa de sucesso', g.missionSuccessRate + '%'],
+    ['Helldivers mortos', g.deaths], ['Terminídeos eliminados', g.bugKills], ['Autômatos eliminados', g.automatonKills],
+    ['Iluminados eliminados', g.illuminateKills], ['Fogo amigo', g.friendlies],
+  ];
+  $('stats').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${typeof v === 'number' ? fmtC.format(v) : esc(v)}</dd></div>`).join('');
+}
+
+function renderDetail() {
+  const p = S.planets.get(S.selected);
+  if (!p) { $('detail').hidden = true; return; }
+  $('detail').hidden = false;
+  const m = p.meta || [];
+  const own = faction(p.owner), en = faction(p.enemy);
+  const biome = m[2] ? (window.HD_BIOMES?.[m[2]] || m[2]) : '—';
+  const env = (m[3] || []).map((e) => `<span class="tag">${esc(ENV_PT[e] || window.HD_ENV?.[e] || e)}</span>`).join('');
+  let main = '';
+  if (p.lib != null) {
+    main = `<div class="dbig"><b style="color:${en.color}">${pct(p.lib, 3)}</b><span class="muted">${p.kind === 'defesa' ? 'de defesa' : 'libertado'}</span></div>
+      <div class="bar"><div style="width:${p.lib * 100}%;background:${en.color}"></div></div>
+      <div style="margin-top:6px;font-size:13px">${etaText(p)}</div>`;
+  } else {
+    main = `<div class="dbig"><b style="color:${own.color}">${pct(p.health / p.maxHealth, 1)}</b><span class="muted">integridade</span></div>`;
+  }
+  const regs = p.regions.length ? `<div class="dsec">Regiões</div><div class="regions">${p.regions.map((r) => {
+    const f = faction(r.owner); const hp = r.max ? r.health / r.max : 1;
+    return `<div><div style="display:flex;justify-content:space-between"><span>Região ${r.regionIndex + 1} · ${esc(f.short)}${r.isAvailable ? '' : ' <span class="muted">(bloqueada)</span>'}</span><span class="muted">${fmt.format(r.players)} HD</span></div><div class="bar"><div style="width:${hp * 100}%;background:${f.color}"></div></div></div>`;
+  }).join('')}</div>` : '';
+  const stats = (S.summary?.planets_stats || []).find((x) => x.planetIndex === p.i);
+  const pst = stats ? `<div class="dsec">Estatísticas do planeta</div><dl class="dgrid">
+      <div><dt>Missões vencidas</dt><dd>${fmtC.format(stats.missionsWon)}</dd></div>
+      <div><dt>Taxa de sucesso</dt><dd>${stats.missionSuccessRate}%</dd></div>
+      <div><dt>Mortes de Helldivers</dt><dd>${fmtC.format(stats.deaths)}</dd></div>
+      <div><dt>Inimigos eliminados</dt><dd>${fmtC.format(stats.bugKills + stats.automatonKills + stats.illuminateKills)}</dd></div></dl>` : '';
+  const evt = p.event ? `<div><dt>Tempo da defesa</dt><dd>${dur(p.event.expireTime - warNow())}</dd></div>` : '';
+  $('detailBody').innerHTML = `
+    <h3 class="dname">${esc(p.name)}</h3>
+    <div class="dsub">Setor ${esc(m[1] || '—')} · ${esc(biome)}${S.moPlanets.has(p.i) ? ' · <b style="color:var(--acc)">Alvo da Ordem Principal</b>' : ''}</div>
+    ${main}
+    <dl class="dgrid">
+      <div><dt>Controle</dt><dd style="color:${own.color}">${esc(own.name)}</dd></div>
+      <div><dt>Helldivers aqui</dt><dd>${fmt.format(p.players)}</dd></div>
+      ${p.campaign ? `<div><dt>Inimigo</dt><dd style="color:${en.color}">${esc(en.name)}</dd></div>` : ''}
+      <div><dt>Regeneração</dt><dd>${pct((p.regen * 3600) / p.maxHealth, 2)}/h</dd></div>
+      ${evt}
+      <div><dt>Efeitos ativos</dt><dd>${p.effects}</dd></div>
+    </dl>
+    ${env ? `<div class="dsec">Clima</div>${env}` : ''}
+    ${regs}${pst}`;
+}
+$('closeDetail').addEventListener('click', () => { S.selected = null; $('detail').hidden = true; renderFronts(); });
+
+function toast(title, body, planet, color) {
+  const el = document.createElement('div');
+  el.className = 'toast';
+  el.style.borderLeftColor = color || 'var(--acc)';
+  el.innerHTML = `<b>${esc(title)}</b>${esc(body)}`;
+  if (planet != null) el.addEventListener('click', () => focusPlanet(planet));
+  $('toasts').prepend(el);
+  while ($('toasts').children.length > 4) $('toasts').lastChild.remove();
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 450); }, 9000);
+}
+
+function fillSearch() {
+  if ($('planetList').childElementCount) return;
+  $('planetList').innerHTML = [...S.planets.values()].map((p) => `<option value="${esc(p.name)}">`).join('');
+}
+$('search').addEventListener('change', () => {
+  const q = $('search').value.trim().toUpperCase();
+  const p = [...S.planets.values()].find((x) => x.name.toUpperCase() === q) || [...S.planets.values()].find((x) => x.name.toUpperCase().includes(q));
+  if (p) focusPlanet(p.i);
+});
+
+/* ================= Mapa (canvas) ================= */
+const cv = $('map'), ctx = cv.getContext('2d');
+let W = 0, H = 0, DPR = 1;
+const view = { x: 0, y: 0, z: 1, tx: 0, ty: 0, tz: 1 }; // atual e alvo (para animar)
+const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+const stars = Array.from({ length: 420 }, () => ({ x: Math.random() * 2 - 1, y: Math.random() * 2 - 1, r: Math.random() * 1.2 + 0.2, p: Math.random() * 6.28, d: Math.random() * 0.6 + 0.2 }));
+
+function resize() {
+  const r = cv.getBoundingClientRect();
+  DPR = window.devicePixelRatio || 1; W = r.width; H = r.height;
+  cv.width = W * DPR; cv.height = H * DPR;
+}
+const mapResize = new ResizeObserver(resize); mapResize.observe(cv);
+const baseScale = () => Math.min(W, H) * 0.46;
+const toScreen = (x, y) => [W / 2 + (x - view.x) * baseScale() * view.z, H / 2 - (y - view.y) * baseScale() * view.z];
+const toWorld = (sx, sy) => [(sx - W / 2) / (baseScale() * view.z) + view.x, -(sy - H / 2) / (baseScale() * view.z) + view.y];
+
+function focusPlanet(i) {
+  const p = S.planets.get(i); if (!p) return;
+  S.selected = i; view.tx = p.x; view.ty = p.y; view.tz = Math.max(view.tz, 2.6);
+  renderDetail(); renderFronts();
+}
+
+function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`; }
+
+/* ---------- Setores: tiras em anel, como no mapa de guerra do jogo ---------- */
+// Cada célula de uma grade polar recebe o setor do planeta mais próximo.
+// As bordas entre células viram arcos e linhas radiais.
+const NR = 15, NT = 100, R0 = 0.13, R1 = 1.0;
+const SEC = { info: null, cells: null, paths: new Map(), border: null, state: new Map() };
+function buildSectors() {
+  if (SEC.info === S.info || !S.planets.size) return;
+  SEC.info = S.info;
+  const ps = [...S.planets.values()];
+  // planetas novos vêm com setor 0: herdam o setor do vizinho mais próximo
+  const sectorOf = new Map();
+  for (const p of ps) {
+    let s = p.sector;
+    if (!s && p.i !== 0) {
+      let bd = 9;
+      for (const q of ps) if (q.sector && q !== p) { const d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2; if (d < bd) { bd = d; s = q.sector; } }
+    }
+    sectorOf.set(p.i, s);
+  }
+  SEC.sectorOf = sectorOf;
+  const cells = new Int16Array(NR * NT).fill(-1);
+  for (let i = 0; i < NR; i++) {
+    const r = R0 + (i + 0.5) * (R1 - R0) / NR;
+    for (let j = 0; j < NT; j++) {
+      const a = (j + 0.5) / NT * Math.PI * 2;
+      const x = Math.cos(a) * r, y = Math.sin(a) * r;
+      let best = -1, bd = 0.3 ** 2;
+      for (const p of ps) {
+        if (!p.x && !p.y) continue;
+        // pesa mais a distância radial para formar faixas em arco
+        const pr = Math.hypot(p.x, p.y), pa = Math.atan2(p.y, p.x);
+        let da = Math.abs(pa - a); if (da > Math.PI) da = 2 * Math.PI - da;
+        const d = (1.8 * (pr - r)) ** 2 + (Math.min(pr, r) * da) ** 2;
+        if (d < bd) { bd = d; best = sectorOf.get(p.i); }
+      }
+      cells[i * NT + j] = best;
+    }
+  }
+  SEC.cells = cells;
+  const rr = (i) => R0 + i * (R1 - R0) / NR, aa = (j) => j / NT * Math.PI * 2;
+  SEC.paths = new Map();
+  for (let i = 0; i < NR; i++) for (let j = 0; j < NT; j++) {
+    const s = cells[i * NT + j]; if (s < 0) continue;
+    if (!SEC.paths.has(s)) SEC.paths.set(s, new Path2D());
+    const path = SEC.paths.get(s);
+    path.moveTo(Math.cos(aa(j)) * rr(i), Math.sin(aa(j)) * rr(i));
+    path.arc(0, 0, rr(i + 1), aa(j), aa(j + 1));
+    path.arc(0, 0, rr(i), aa(j + 1), aa(j), true);
+    path.closePath();
+  }
+  const b = new Path2D();
+  for (let i = 0; i < NR; i++) for (let j = 0; j < NT; j++) {
+    const s = cells[i * NT + j];
+    const up = i + 1 < NR ? cells[(i + 1) * NT + j] : -1;
+    const right = cells[i * NT + (j + 1) % NT];
+    if (s !== up && (s >= 0 || up >= 0)) { b.moveTo(Math.cos(aa(j)) * rr(i + 1), Math.sin(aa(j)) * rr(i + 1)); b.arc(0, 0, rr(i + 1), aa(j), aa(j + 1)); }
+    if (s !== right && (s >= 0 || right >= 0)) { b.moveTo(Math.cos(aa(j + 1)) * rr(i), Math.sin(aa(j + 1)) * rr(i)); b.lineTo(Math.cos(aa(j + 1)) * rr(i + 1), Math.sin(aa(j + 1)) * rr(i + 1)); }
+    if (i === 0 && s >= 0) { b.moveTo(Math.cos(aa(j)) * rr(0), Math.sin(aa(j)) * rr(0)); b.arc(0, 0, rr(0), aa(j), aa(j + 1)); }
+  }
+  SEC.border = b;
+}
+function sectorStates() {
+  // Dono de cada setor: inteiro (preenchido) ou em disputa (hachurado).
+  SEC.state = new Map();
+  const tally = new Map();
+  for (const p of S.planets.values()) {
+    const s = SEC.sectorOf?.get(p.i); if (s == null) continue;
+    const t = tally.get(s) || { n: 0, f: {} };
+    t.n++; if (p.owner !== 1) t.f[p.owner] = (t.f[p.owner] || 0) + 1;
+    tally.set(s, t);
+  }
+  for (const [s, t] of tally) {
+    const top = Object.entries(t.f).sort((a, b) => b[1] - a[1])[0];
+    if (!top) continue;
+    SEC.state.set(s, { f: +top[0], full: top[1] === t.n });
+  }
+}
+const hatch = {};
+function hatchFor(f) {
+  if (hatch[f]) return hatch[f];
+  const c = document.createElement('canvas'); c.width = c.height = 10;
+  const g = c.getContext('2d');
+  g.strokeStyle = hexA(faction(f).color, 0.55); g.lineWidth = 1.4;
+  g.beginPath(); g.moveTo(-2, 12); g.lineTo(12, -2); g.moveTo(-2, 2); g.lineTo(2, -2); g.moveTo(8, 12); g.lineTo(12, 8); g.stroke();
+  return (hatch[f] = ctx.createPattern(c, 'repeat'));
+}
+const DARK = { 2: '#5c4b00', 3: '#5a0000', 4: '#3b0758' };
+
+// Cor da superfície pelo bioma (aproximação)
+function biomeColor(b = '') {
+  const m = [['arctic', '#cfe6f2'], ['ice', '#cfe6f2'], ['winter', '#d6e4ee'], ['sandy', '#d7b98a'], ['desert', '#d9a86a'], ['dunes', '#d9a86a'], ['moor', '#9fb779'], ['jungle', '#7db26a'], ['rainforest', '#6aa66a'], ['swamp', '#8a9a5b'], ['toxic', '#b9d26a'], ['volcan', '#e07a3a'], ['magma', '#e07a3a'], ['crimson', '#c9556b'], ['canyon', '#c58a5f'], ['mesa', '#c58a5f'], ['ethereal', '#b89be6'], ['crystal', '#9fb6f0'], ['highland', '#a7b0b8'], ['tundra', '#bcc8cc'], ['super_earth', '#5aa2e0']];
+  for (const [k, c] of m) if (b.includes(k)) return c;
+  return '#b9c2cc';
+}
+
+function draw(t) {
+  const k = reduce ? 1 : 0.15;
+  view.x += (view.tx - view.x) * k; view.y += (view.ty - view.y) * k; view.z += (view.tz - view.z) * k;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+  const sc = baseScale() * view.z;
+
+  for (const s of stars) {
+    const sx = W / 2 + (s.x * 1.4 - view.x * s.d * 0.3) * Math.max(W, H) * 0.5, sy = H / 2 + (s.y * 1.4 + view.y * s.d * 0.3) * Math.max(W, H) * 0.5;
+    ctx.globalAlpha = 0.25 + 0.25 * Math.sin(t / 900 + s.p);
+    ctx.fillStyle = '#cfd8ff'; ctx.fillRect(sx, sy, s.r, s.r);
+  }
+  ctx.globalAlpha = 1;
+  if (!S.planets.size) { requestAnimationFrame(draw); return; }
+  buildSectors();
+  const ps = [...S.planets.values()];
+
+  // Mundo -> tela (y para cima)
+  const wm = [DPR * sc, 0, 0, -DPR * sc, DPR * (W / 2 - view.x * sc), DPR * (H / 2 + view.y * sc)];
+  ctx.setTransform(...wm);
+  // fundo do disco
+  ctx.fillStyle = '#030406'; ctx.beginPath(); ctx.arc(0, 0, R1, 0, 7); ctx.fill();
+  for (const [s, path] of SEC.paths) {
+    const st = SEC.state.get(s); if (!st) continue;
+    if (st.full) { ctx.fillStyle = ctx.strokeStyle = DARK[st.f] || hexA(faction(st.f).color, 0.3); ctx.lineWidth = 0.8 / sc; ctx.fill(path); ctx.stroke(path); }
+    else {
+      ctx.fillStyle = ctx.strokeStyle = hexA(faction(st.f).color, 0.1); ctx.lineWidth = 0.8 / sc; ctx.fill(path);
+      const pat = hatchFor(st.f); pat.setTransform(new DOMMatrix([1 / (DPR * sc), 0, 0, -1 / (DPR * sc), 0, 0]));
+      ctx.fillStyle = pat; ctx.fill(path);
+    }
+  }
+  ctx.lineWidth = 1.1 / sc; ctx.strokeStyle = 'rgba(170,175,185,.55)';
+  if (SEC.border) ctx.stroke(SEC.border);
+  ctx.lineWidth = 1.2 / sc; ctx.strokeStyle = 'rgba(170,175,185,.6)';
+  ctx.beginPath(); ctx.arc(0, 0, R1, 0, 7); ctx.stroke();
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+
+  // Rotas de suprimento: brilho na cor do dono quando os dois lados são da mesma facção
+  if ($('optLines').checked) {
+    ctx.lineCap = 'round';
+    for (const pass of [0, 1]) for (const p of ps) {
+      const [x1, y1] = toScreen(p.x, p.y);
+      for (const w of p.waypoints) {
+        const q = S.planets.get(w); if (!q) continue;
+        const [x2, y2] = toScreen(q.x, q.y);
+        const same = p.owner === q.owner && p.owner !== 1;
+        const col = same ? faction(p.owner).color : '#dfe5ee';
+        ctx.strokeStyle = pass ? (same ? hexA(col, 0.9) : 'rgba(225,230,238,.75)') : hexA(col, 0.18);
+        ctx.lineWidth = pass ? Math.max(1.2, Math.min(2.5, 1.3 * Math.sqrt(view.z))) : 6;
+        ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+      }
+    }
+  }
+
+  // Ataques
+  ctx.lineWidth = Math.max(1.8, Math.min(3, view.z));
+  for (const a of S.status.planetAttacks || []) {
+    const s = S.planets.get(a.source), d = S.planets.get(a.target); if (!s || !d) continue;
+    const [x1, y1] = toScreen(s.x, s.y), [x2, y2] = toScreen(d.x, d.y);
+    ctx.strokeStyle = hexA(faction(s.owner).color, 0.95);
+    ctx.setLineDash([7, 7]); ctx.lineDashOffset = reduce ? 0 : -(t / 40) % 14;
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+    const ang = Math.atan2(y2 - y1, x2 - x1), m = 0.6;
+    const ax = x1 + (x2 - x1) * m, ay = y1 + (y2 - y1) * m;
+    ctx.setLineDash([]); ctx.fillStyle = ctx.strokeStyle;
+    ctx.beginPath(); ctx.moveTo(ax + Math.cos(ang) * 8, ay + Math.sin(ang) * 8);
+    ctx.lineTo(ax + Math.cos(ang + 2.5) * 7, ay + Math.sin(ang + 2.5) * 7);
+    ctx.lineTo(ax + Math.cos(ang - 2.5) * 7, ay + Math.sin(ang - 2.5) * 7); ctx.fill();
+  }
+  ctx.setLineDash([]);
+
+  // Superterra no centro
+  {
+    const [x, y] = toScreen(0, 0), r = Math.max(14, sc * 0.05);
+    const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
+    g.addColorStop(0, '#d9f1ff'); g.addColorStop(0.35, '#3d8fd0'); g.addColorStop(0.75, '#1f5f99'); g.addColorStop(1, '#0b2440');
+    ctx.fillStyle = 'rgba(79,179,255,.15)'; ctx.beginPath(); ctx.arc(x, y, r * 1.35, 0, 7); ctx.fill();
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    ctx.fillStyle = 'rgba(70,170,110,.55)';
+    for (const [dx, dy, rr] of [[-0.3, -0.1, 0.32], [0.25, 0.2, 0.28], [0.1, -0.45, 0.2], [-0.15, 0.45, 0.18]]) { ctx.beginPath(); ctx.arc(x + dx * r, y + dy * r, rr * r, 0, 7); ctx.fill(); }
+  }
+
+  // Planetas
+  const showAll = $('optNames').checked || view.z > 1.3;
+  const pr = Math.max(4.5, Math.min(16, 5.5 * Math.sqrt(view.z)));
+  const labels = [];
+  for (const p of ps) {
+    if (p.i === 0 || (!p.x && !p.y)) continue;
+    const [x, y] = toScreen(p.x, p.y);
+    if (x < -60 || y < -60 || x > W + 60 || y > H + 60) continue;
+    const col = faction(p.owner).color;
+    const active = !!p.campaign;
+    const r = active ? pr * 1.2 : pr;
+    if (active && !reduce) {
+      const ph = ((t / 1600) + p.i * 0.137) % 1;
+      ctx.strokeStyle = hexA(faction(p.enemy).color, (1 - ph) * (p.event ? 0.9 : 0.55));
+      ctx.lineWidth = p.event ? 2.2 : 1.4;
+      ctx.beginPath(); ctx.arc(x, y, r + 5 + ph * (p.event ? 24 : 16), 0, 7); ctx.stroke();
+    }
+    // esfera
+    const bc = biomeColor(p.meta?.[2]);
+    const g = ctx.createRadialGradient(x - r * 0.4, y - r * 0.4, r * 0.1, x, y, r);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.35, bc); g.addColorStop(1, hexA('#000000', 0.85));
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+    // contorno da facção com brilho
+    ctx.lineWidth = Math.max(1.6, r * 0.32);
+    ctx.strokeStyle = hexA(col, 0.35); ctx.beginPath(); ctx.arc(x, y, r + ctx.lineWidth, 0, 7); ctx.stroke();
+    ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(x, y, r + ctx.lineWidth * 0.4, 0, 7); ctx.stroke();
+    // anel de progresso
+    if (active && p.lib != null) {
+      const rr = r + Math.max(1.6, r * 0.32) + 4;
+      ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.15)';
+      ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.stroke();
+      ctx.strokeStyle = p.kind === 'defesa' ? FACTIONS[1].color : '#ffffff';
+      ctx.beginPath(); ctx.arc(x, y, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p.lib); ctx.stroke();
+    }
+    if (S.moPlanets.has(p.i)) {
+      const rr = r + 14, rot = reduce ? 0 : t / 1400;
+      ctx.strokeStyle = '#ffe200'; ctx.lineWidth = 2;
+      for (let q = 0; q < 4; q++) { const a0 = rot + q * Math.PI / 2; ctx.beginPath(); ctx.arc(x, y, rr, a0, a0 + 0.9); ctx.stroke(); }
+    }
+    if (p.flash) {
+      const e = (performance.now() - p.flash) / 2500;
+      if (e < 1) { ctx.strokeStyle = `rgba(255,255,255,${1 - e})`; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r + e * 60, 0, 7); ctx.stroke(); }
+      else p.flash = 0;
+    }
+    if (S.selected === p.i || S.hover === p.i) {
+      ctx.strokeStyle = S.selected === p.i ? '#ffe200' : '#fff'; ctx.lineWidth = 1.5;
+      ctx.beginPath(); ctx.arc(x, y, r + 20, 0, 7); ctx.stroke();
+    }
+    if (active || showAll || S.selected === p.i) labels.push([p, x, y, r]);
+  }
+
+  // Nomes em caixa alta sob o planeta, sem sobreposição
+  const prio = (p) => (S.selected === p.i ? 1e9 : 0) + (S.moPlanets.has(p.i) ? 1e8 : 0) + (p.campaign ? 1e7 : 0) + p.players;
+  labels.sort((a, b) => prio(b[0]) - prio(a[0]));
+  const boxes = [];
+  ctx.textAlign = 'center';
+  const fs = Math.round(Math.max(10, Math.min(14, 9 + view.z)));
+  for (const [p, x, y, r] of labels) {
+    const active = !!p.campaign;
+    const sub = active && p.lib != null ? pct(p.lib) + ' · ' + fmtC.format(p.players) + ' HD' : '';
+    ctx.font = `600 ${fs}px 'Chakra Petch', Inter, sans-serif`;
+    const name = p.name.toUpperCase();
+    const w = Math.max(ctx.measureText(name).width, sub ? sub.length * 6 : 0) + 4;
+    const ly = y + r + 8 + fs;
+    const box = [x - w / 2, ly - fs, x + w / 2, ly + (sub ? 15 : 3)];
+    if (S.selected !== p.i && boxes.some((b) => box[0] < b[2] && box[2] > b[0] && box[1] < b[3] && box[3] > b[1])) continue;
+    boxes.push(box);
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.9)'; ctx.strokeText(name, x, ly);
+    ctx.fillStyle = '#f2f4f7'; ctx.fillText(name, x, ly);
+    if (sub) {
+      ctx.font = `600 ${fs - 1}px Inter, sans-serif`;
+      ctx.strokeText(sub, x, ly + 14); ctx.fillStyle = faction(p.enemy).color; ctx.fillText(sub, x, ly + 14);
+    }
+  }
+
+  // Destróier espacial (DSS)
+  for (const s of S.status.spaceStations || []) {
+    const p = S.planets.get(s.planetIndex); if (!p) continue;
+    const [x, y] = toScreen(p.x, p.y);
+    const a = reduce ? 0 : t / 2200, r = pr * 1.2 + 26;
+    const sx = x + Math.cos(a) * r, sy = y + Math.sin(a) * r;
+    ctx.fillStyle = '#ffe200';
+    ctx.beginPath(); ctx.moveTo(sx, sy - 6); ctx.lineTo(sx + 5, sy); ctx.lineTo(sx, sy + 6); ctx.lineTo(sx - 5, sy); ctx.fill();
+    if (view.z > 1.4) { ctx.font = '600 10px Inter, sans-serif'; ctx.fillText('DSS', sx, sy - 10); }
+  }
+
+  requestAnimationFrame(draw);
+}
+
+requestAnimationFrame(draw);
+
+/* Interação: arrastar, zoom, hover, clique */
+let drag = null;
+function pick(sx, sy) {
+  let best = null, bd = 18 * 18;
+  for (const p of S.planets.values()) {
+    const [x, y] = toScreen(p.x, p.y); const d = (x - sx) ** 2 + (y - sy) ** 2;
+    if (d < bd) { bd = d; best = p; }
+  }
+  return best;
+}
+cv.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, vx: view.tx, vy: view.ty, moved: false }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointermove', (e) => {
+  const r = cv.getBoundingClientRect(); const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  if (drag) {
+    const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+    if (Math.abs(dx) + Math.abs(dy) > 3) { drag.moved = true; cv.classList.add('drag'); }
+    const s = baseScale() * view.z;
+    view.tx = view.x = drag.vx - dx / s; view.ty = view.y = drag.vy + dy / s;
+    $('tip').hidden = true; return;
+  }
+  const p = pick(sx, sy); S.hover = p ? p.i : null;
+  const tip = $('tip');
+  if (!p) { tip.hidden = true; return; }
+  const ctl = faction(p.owner);
+  tip.innerHTML = `<b>${esc(p.name)}</b><span>${esc(p.meta?.[1] ? 'Setor ' + p.meta[1] : '')}</span><br>
+    Controle: <span style="color:${ctl.color}">${esc(ctl.name)}</span><br>
+    ${p.lib != null ? `${p.kind === 'defesa' ? 'Defesa' : 'Libertação'}: <b style="display:inline;color:${faction(p.enemy).color}">${pct(p.lib)}</b><br>` : ''}
+    Helldivers: ${fmt.format(p.players)}`;
+  tip.hidden = false;
+  const tw = tip.offsetWidth, th = tip.offsetHeight;
+  tip.style.left = Math.min(sx + 16, W - tw - 8) + 'px'; tip.style.top = Math.min(sy + 16, H - th - 8) + 'px';
+});
+cv.addEventListener('pointerup', (e) => {
+  cv.classList.remove('drag');
+  if (drag && !drag.moved) {
+    const r = cv.getBoundingClientRect(); const p = pick(e.clientX - r.left, e.clientY - r.top);
+    if (p) focusPlanet(p.i); else { S.selected = null; $('detail').hidden = true; renderFronts(); }
+  }
+  drag = null;
+});
+cv.addEventListener('pointerleave', () => { S.hover = null; $('tip').hidden = true; });
+cv.addEventListener('wheel', (e) => {
+  e.preventDefault();
+  const r = cv.getBoundingClientRect(); const sx = e.clientX - r.left, sy = e.clientY - r.top;
+  const [wx, wy] = toWorld(sx, sy);
+  const nz = Math.min(14, Math.max(0.7, view.tz * Math.exp(-e.deltaY * 0.0015)));
+  // mantém o ponto sob o cursor parado
+  const s = baseScale() * nz;
+  view.tz = view.z = nz; view.tx = view.x = wx - (sx - W / 2) / s; view.ty = view.y = wy + (sy - H / 2) / s;
+}, { passive: false });
+cv.addEventListener('dblclick', () => { view.tx = 0; view.ty = 0; view.tz = 1; });
+$('zoomIn').onclick = () => { view.tz = Math.min(14, view.tz * 1.5); };
+$('zoomOut').onclick = () => { view.tz = Math.max(0.7, view.tz / 1.5); };
+$('zoomReset').onclick = () => { view.tx = 0; view.ty = 0; view.tz = 1; };
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'Escape') { S.selected = null; $('detail').hidden = true; renderFronts(); }
+  if (e.key === '+' || e.key === '=') $('zoomIn').click();
+  if (e.key === '-') $('zoomOut').click();
+});
+
+/* Relógios (contagens regressivas) a cada segundo */
+setInterval(() => {
+  if (S.assign[0]) {
+    const left = (S.assign[0].expiresIn || 0) - (Date.now() - S.assignAt) / 1000;
+    $('moTimer').textContent = left > 0 ? 'Termina em ' + dur(left) : 'Encerrada';
+  }
+}, 1000);
+
+/* ================= Atualização do app ================= */
+if (window.hd?.version) window.hd.version().then((v) => { $('ver').textContent = 'Versão ' + v; });
+if (window.hd?.onUpdate) window.hd.onUpdate((u) => {
+  const b = $('upd');
+  if (u.state === 'baixando') { b.hidden = false; b.disabled = true; b.textContent = 'Baixando nova versão' + (u.percent != null ? ` (${u.percent}%)` : u.version ? ' ' + u.version : '') + '…'; }
+  if (u.state === 'pronta') { b.hidden = false; b.disabled = false; b.textContent = `Versão ${u.version} pronta · Reiniciar e atualizar`; toast('Atualização pronta', `A versão ${u.version} será instalada ao reiniciar.`, null, '#ffe200'); }
+});
+$('upd').addEventListener('click', () => window.hd?.installUpdate?.());
+
+/* ================= Início ================= */
+async function start() {
+  if (!window.hd && location.protocol === 'file:') {
+    $('banner').innerHTML = 'Este arquivo não busca dados sozinho. Feche esta aba e dê dois cliques em <b>Abrir mapa.bat</b> na pasta do app (precisa do Node.js instalado).';
+    $('banner').hidden = false; $('live').className = 'live err'; $('liveText').textContent = 'Sem sinal';
+    return;
+  }
+  // Mostra o último retrato salvo enquanto busca dados novos.
+  const snap = loadJSON(SNAP_KEY, null);
+  if (snap?.status && snap?.info) {
+    Object.assign(S, { warId: snap.warId, info: snap.info, status: snap.status, assign: snap.assign || [], news: snap.news || [], summary: snap.summary, fetchedAt: snap.at, lastOk: snap.at });
+    S.assignAt = snap.at;
+    build(null); renderNews(); renderStats();
+    S.firstLoad = true;
+  }
+  try {
+    await loadInfo();
+    S.assignAt = Date.now();
+    await Promise.all([loadAssign().catch(() => {}), loadNews().catch(() => {})]);
+    await loadStatus();
+    loadSummary().catch(() => {});
+    setLive(true);
+  } catch (e) {
+    setLive(false, e.message);
+    setTimeout(start, 15000);
+    return;
+  }
+  every(loadStatus, POLL.status);
+  every(async () => { S.assignAt = Date.now(); await loadAssign(); }, POLL.assign);
+  every(loadNews, POLL.news);
+  every(loadSummary, POLL.summary);
+  every(async () => { await loadInfo(); }, POLL.info);
+}
+start();
+}

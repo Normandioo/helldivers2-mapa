@@ -1,0 +1,62 @@
+# Mapa da Guerra Galáctica (Helldivers 2)
+
+App de desktop com o mapa da Guerra Galáctica em tempo real: planetas por facção, frentes ativas com % de libertação animada, ritmo (%/h) e previsão de conclusão, defesas com contagem regressiva, Ordem Principal, despachos, rotas de suprimento, ataques em andamento e estatísticas da guerra.
+
+## Como rodar
+
+Precisa do [Node.js](https://nodejs.org) 20 ou mais novo.
+
+**No Windows:** dê dois cliques em `Abrir mapa.bat`. Na primeira vez ele instala o app (leva 1 a 2 minutos) e depois abre a janela do mapa.
+
+Abrir o `renderer/index.html` direto no navegador não funciona: a API do jogo só responde para o app ou para o `server.js`.
+
+Pelo terminal:
+
+```bash
+npm install
+npm start          # abre o app (Electron)
+```
+
+Sem instalar o Electron, dá para usar no navegador:
+
+```bash
+node server.js     # depois abra http://localhost:5173
+```
+
+## Instalador e atualização automática
+
+- `npm run dist` gera o instalador `Mapa-Guerra-Galactica-Setup-<versão>.exe` na pasta `dist/` (precisa ser rodado no Windows).
+- No GitHub, o workflow `.github/workflows/release.yml` gera o instalador e publica uma Release sempre que uma tag `v*` é enviada (por exemplo `v0.3.0`).
+- O app instalado procura versões novas nessas Releases ao abrir e a cada 4 horas, baixa em segundo plano e mostra um botão “Reiniciar e atualizar”. Se você só fechar o app, a versão nova é instalada sozinha.
+- Para lançar uma versão: aumente `version` no `package.json`, faça commit e envie a tag `v<versão>`.
+
+## De onde vêm os dados
+
+- **API oficial do jogo** (`api.live.prod.thehelldiversgame.com`), a mesma que o jogo usa, em português (pt-BR). É a fonte principal.
+- **API comunitária** (`api.helldivers2.dev`), usada automaticamente se a oficial falhar.
+- **Nomes, setores e biomas** dos planetas: [helldivers-2/json](https://github.com/helldivers-2/json), gerados em `renderer/planets.js`.
+
+A API oficial não libera acesso direto do navegador (sem CORS), por isso as buscas passam pelo processo principal do Electron (`upstream.js`) ou pelo `server.js` no modo navegador.
+
+Intervalos de atualização: situação dos planetas a cada 20 s, Ordem Principal e despachos a cada 60 s, estatísticas a cada 2 min.
+
+## Como os números são calculados
+
+- **Libertação**: `1 − vida / vida máxima` do planeta. Em defesas, usa a vida do evento de defesa.
+- **Ritmo (%/h)**: variação da libertação nos últimos ~30 min, medida pelo próprio app. Aparece depois de ~2 min aberto e fica salvo entre aberturas.
+- **Previsão**: tempo até 100% no ritmo atual. Em defesas, compara com o prazo do evento.
+- **Tarefas da Ordem Principal**: os tipos conhecidos (libertar, manter, defender, eliminar, coletar) são traduzidos; tipos novos aparecem como “Objetivo (tipo N)”.
+
+## Controles do mapa
+
+Arrastar move, roda do mouse dá zoom, clique abre o planeta, duplo clique centraliza, `Esc` fecha o painel, `+`/`−` dão zoom.
+
+## Estrutura
+
+```
+main.js        janela do Electron e ponte de dados
+preload.js     expõe window.hd.get() para a interface
+upstream.js    busca na API oficial com reserva na comunitária
+server.js      modo navegador (proxy local, sem dependências)
+renderer/      interface: index.html, style.css, app.js, planets.js
+```

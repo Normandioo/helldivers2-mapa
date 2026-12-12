@@ -1,0 +1,67 @@
+const { app, BrowserWindow, ipcMain, shell } = require('electron');
+const path = require('path');
+const { getWar } = require('./upstream');
+
+let win;
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1440,
+    height: 900,
+    minWidth: 900,
+    minHeight: 600,
+    backgroundColor: '#000000',
+    title: 'Mapa da Guerra Galáctica',
+    icon: path.join(__dirname, 'renderer', 'icon.png'),
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      sandbox: true,
+    },
+  });
+  win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    if (url.startsWith('https://')) shell.openExternal(url);
+    return { action: 'deny' };
+  });
+}
+
+ipcMain.handle('hd:get', async (_e, p) => {
+  try {
+    return { ok: true, ...(await getWar(String(p))) };
+  } catch (err) {
+    return { ok: false, error: err.message };
+  }
+});
+ipcMain.handle('hd:version', () => app.getVersion());
+
+/* Atualização automática: procura versões novas nas Releases do GitHub,
+   baixa em segundo plano e instala ao reiniciar. */
+function setupUpdates() {
+  if (!app.isPackaged) return;
+  let autoUpdater;
+  try {
+    ({ autoUpdater } = require('electron-updater'));
+  } catch {
+    return;
+  }
+  const send = (state, extra = {}) => win && !win.isDestroyed() && win.webContents.send('hd:update', { state, ...extra });
+  autoUpdater.autoDownload = true;
+  autoUpdater.autoInstallOnAppQuit = true;
+  autoUpdater.on('update-available', (i) => send('baixando', { version: i.version }));
+  autoUpdater.on('download-progress', (p) => send('baixando', { percent: Math.round(p.percent) }));
+  autoUpdater.on('update-downloaded', (i) => send('pronta', { version: i.version }));
+  autoUpdater.on('error', () => send('erro'));
+  ipcMain.handle('hd:install', () => autoUpdater.quitAndInstall(true, true));
+  const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  setTimeout(check, 5000);
+  setInterval(check, 4 * 60 * 60 * 1000);
+}
+
+app.whenReady().then(() => {
+  createWindow();
+  setupUpdates();
+  app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
+});
+app.on('window-all-closed', () => process.platform !== 'darwin' && app.quit());

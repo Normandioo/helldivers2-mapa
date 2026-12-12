@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; connect-src 'self'; img-src 'self' data:">
+<title>Mapa da Guerra Galáctica</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Chakra+Petch:wght@500;600;700&family=Inter:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <aside id="side">
+    <header id="brand">
+      <div class="row">
+        <h1>Guerra Galáctica</h1>
+        <span id="live" class="live off"><i></i><span id="liveText">Conectando</span></span>
+      </div>
+      <div id="players" class="players"><b id="totalPlayers">—</b><span>Helldivers em combate agora</span></div>
+      <div id="factionBar" class="fbar"></div>
+      <div id="factionLegend" class="flegend"></div>
+    </header>
+
+    <section id="moCard" class="card mo" hidden>
+      <div class="cardhead"><h2 id="moTitle">Ordem Principal</h2><span id="moTimer" class="timer"></span></div>
+      <p id="moBrief" class="brief"></p>
+      <ol id="moTasks" class="tasks"></ol>
+      <div id="moReward" class="reward"></div>
+    </section>
+
+    <section id="gEvents"></section>
+
+    <section class="card">
+      <div class="cardhead">
+        <h2>Frentes ativas <span id="frontCount" class="muted"></span></h2>
+        <div id="frontFilter" class="chips" role="tablist"></div>
+      </div>
+      <ul id="fronts" class="fronts"></ul>
+    </section>
+
+    <section class="card">
+      <div class="cardhead"><h2>Despachos</h2></div>
+      <ul id="news" class="news"></ul>
+    </section>
+
+    <section class="card">
+      <div class="cardhead"><h2>Estatísticas da guerra</h2></div>
+      <dl id="stats" class="stats"></dl>
+    </section>
+
+    <footer class="foot">
+      <span id="source">Fonte: —</span>
+      <span id="updated"></span>
+      <span id="ver"></span>
+      <button id="upd" hidden></button>
+    </footer>
+  </aside>
+
+  <main id="mapWrap">
+    <canvas id="map"></canvas>
+    <div id="toolbar">
+      <input id="search" type="search" placeholder="Buscar planeta" autocomplete="off" list="planetList">
+      <datalist id="planetList"></datalist>
+      <button id="zoomIn" title="Aproximar">+</button>
+      <button id="zoomOut" title="Afastar">−</button>
+      <button id="zoomReset" title="Centralizar">⌂</button>
+      <label class="tog"><input type="checkbox" id="optLines" checked> Rotas</label>
+      <label class="tog"><input type="checkbox" id="optNames"> Todos os nomes</label>
+    </div>
+    <div id="tip" hidden></div>
+    <div id="banner" hidden></div>
+    <div id="toasts"></div>
+
+    <aside id="detail" hidden>
+      <button id="closeDetail" class="x" title="Fechar">×</button>
+      <div id="detailBody"></div>
+    </aside>
+  </main>
+</div>
+<script src="planets.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

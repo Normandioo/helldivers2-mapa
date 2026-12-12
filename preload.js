@@ -1,0 +1,7 @@
+const { contextBridge, ipcRenderer } = require('electron');
+contextBridge.exposeInMainWorld('hd', {
+  get: (p) => ipcRenderer.invoke('hd:get', p),
+  version: () => ipcRenderer.invoke('hd:version'),
+  onUpdate: (cb) => ipcRenderer.on('hd:update', (_e, info) => cb(info)),
+  installUpdate: () => ipcRenderer.invoke('hd:install'),
+});

@@ -1,0 +1,49 @@
+{
+  "name": "helldivers-mapa",
+  "version": "0.2.0",
+  "description": "Mapa em tempo real da Guerra Galáctica de Helldivers 2",
+  "main": "main.js",
+  "scripts": {
+    "start": "electron .",
+    "web": "node server.js",
+    "dist": "electron-builder --win nsis",
+    "release": "electron-builder --win nsis --publish always"
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  },
+  "build": {
+    "appId": "dev.helldivers.mapa",
+    "productName": "Mapa da Guerra Galáctica",
+    "artifactName": "Mapa-Guerra-Galactica-Setup-${version}.${ext}",
+    "files": [
+      "main.js",
+      "preload.js",
+      "upstream.js",
+      "renderer/**"
+    ],
+    "directories": {
+      "buildResources": "build"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "Mapa da Guerra Galáctica"
+    },
+    "publish": {
+      "provider": "github",
+      "owner": "Normandioo",
+      "repo": "helldivers2-mapa"
+    }
+  },
+  "author": "Wesley",
+  "dependencies": {
+    "electron-updater": "^6.8.11"
+  }
+}
