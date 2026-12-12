@@ -223,12 +223,14 @@ function computeMO() {
 }
 function renderMO() {
   const a = S.assign[0];
-  $('moCard').hidden = !a;
+  $('moCard').hidden = !a || !$('detail').hidden;
   if (!a) return;
   const s = a.setting || {};
   $('moTitle').textContent = s.overrideTitle || 'Ordem Principal';
   $('moBrief').innerHTML = richText(s.overrideBrief || s.taskDescription || '');
   const left = (a.expiresIn || 0) - (Date.now() - (S.assignAt || Date.now())) / 1000;
+  // Quando todas as tarefas são de planetas, o jogo as apresenta como opções.
+  const optLabel = (s.tasks || []).length > 1 && (s.tasks || []).every((t) => t.type === 11 || t.type === 13) ? 'Opção' : 'Objetivo';
   $('moTasks').innerHTML = (s.tasks || []).map((t, k) => {
     const d = decodeTask(t, a.progress?.[k] ?? 0);
     const p = d.planet != null ? S.planets.get(d.planet) : null;
@@ -244,7 +246,7 @@ function renderMO() {
       } else proj = `<div class="proj"><span>Calculando ritmo…</span><span>${fmt.format(p.players)} Helldivers</span></div>`;
       sub = `<div class="bar big"><div style="width:${p.lib * 100}%;background:${col}"></div><span>${pct(p.lib)} ${p.kind === 'defesa' ? 'defendido' : 'libertado'}</span></div>${proj}`;
     } else if (p) sub = `<div class="proj"><span>Controle: <b style="color:${faction(p.owner).color}">${esc(faction(p.owner).name)}</b></span><span>${fmt.format(p.players)} Helldivers</span></div>`;
-    return `<li class="${d.done ? 'done' : ''}" ${d.planet != null ? `data-planet="${d.planet}"` : ''}><span class="opt">Objetivo ${k + 1}</span><div class="t"><span class="ck">${d.done ? '✓' : ''}</span><span>${esc(d.text)}</span></div>${sub}</li>`;
+    return `<li class="${d.done ? 'done' : ''}" ${d.planet != null ? `data-planet="${d.planet}"` : ''}><span class="opt">${optLabel} ${k + 1}</span><div class="t"><span class="ck">${d.done ? '✓' : ''}</span><span>${d.planet != null ? esc(d.text).replace(esc(pname(d.planet)), `<b>${esc(pname(d.planet))}</b>`) : esc(d.text)}</span></div>${sub}</li>`;
   }).join('');
   const rw = s.rewards?.length ? s.rewards : s.reward ? [s.reward] : [];
   $('moReward').innerHTML = rw.length ? `<span>Recompensa<br>${rw.some((r) => r.type === 1) ? 'Medalhas' : 'Itens'}</span><b>${rw.map((r) => fmt.format(r.amount)).join(' + ')}</b>` : '';
@@ -269,8 +271,8 @@ function renderHeader() {
   S.plF = plF;
   $('factionBar').innerHTML = [1, 2, 3, 4].map((f) => `<div title="${FACTIONS[f].name}: ${byF[f]} planetas" style="width:${(byF[f] / all.length) * 100}%;background:${FACTIONS[f].color}"></div>`).join('');
   $('factionLegend').innerHTML = [1, 2, 3, 4].map((f) => `<span><i class="dot" style="background:${FACTIONS[f].color}"></i>${FACTIONS[f].name}<b>${byF[f]} planetas</b></span>`).join('');
-  const label = { 1: 'Fora das frentes', 2: 'Contra Terminídeos', 3: 'Contra Autômatos', 4: 'Contra Iluminados' };
-  $('factionRows').innerHTML = [1, 2, 3, 4].map((f) => `<div class="frow" style="border-color:${hexA(FACTIONS[f].color, 0.6)};color:${FACTIONS[f].color}"><svg viewBox="0 0 24 24">${ICONS[f]}</svg><span><b>${fmt.format(plF[f])}</b><small>${label[f]}</small></span><em>${pct(total ? plF[f] / total : 0, 2)}</em></div>`).join('');
+  const label = { 2: 'Contra Terminídeos', 3: 'Contra Autômatos', 4: 'Contra Iluminados' };
+  $('factionRows').innerHTML = [2, 3, 4].map((f) => `<div class="frow" style="color:${FACTIONS[f].color}"><svg viewBox="0 0 24 24">${ICONS[f]}</svg><span>${label[f]}</span><b>${fmt.format(plF[f])}</b></div>`).join('');
   renderDonut(all, total);
   if (S.status) $('impact').textContent = 'x ' + (S.status.impactMultiplier || 0).toFixed(6).replace('.', ',');
   recordChart(plF);
@@ -332,6 +334,7 @@ chartResize.observe($('chart'));
 
 /* Faixa de notícias e relógio */
 function renderTicker() {
+  if (!$('tickerTrack')) return;
   const items = [];
   const a = S.assign[0];
   if (a) items.push(['Ordem Principal', a.setting?.overrideTitle || '']);
@@ -412,6 +415,8 @@ function renderStats() {
     ['Inimigos por morte', ((g.bugKills + g.automatonKills + g.illuminateKills) / Math.max(1, g.deaths)).toFixed(1).replace('.', ',')],
     ['Fogo amigo', fmt.format(g.friendlies)],
   ];
+  $('kills').textContent = fmt.format(g.bugKills + g.automatonKills + g.illuminateKills);
+  $('deaths').textContent = fmt.format(g.deaths);
   $('stats').innerHTML = rows.filter(([, v]) => !/NaN/.test(v)).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
 }
 
@@ -493,9 +498,12 @@ function resize() {
   cv.width = W * DPR; cv.height = H * DPR;
 }
 const mapResize = new ResizeObserver(resize); mapResize.observe(cv);
-const baseScale = () => Math.min(W, H) * 0.46;
-const toScreen = (x, y) => [W / 2 + (x - view.x) * baseScale() * view.z, H / 2 - (y - view.y) * baseScale() * view.z];
-const toWorld = (sx, sy) => [(sx - W / 2) / (baseScale() * view.z) + view.x, -(sy - H / 2) / (baseScale() * view.z) + view.y];
+// Com a tela larga, o mapa fica entre o HUD da esquerda e a Ordem Principal à direita.
+const wide = () => W > 1100;
+const CXf = () => (wide() ? (360 + W - 420) / 2 : W / 2);
+const baseScale = () => Math.max(160, wide() ? Math.min(H * 0.42, (W - 780) / 2) : Math.min(W, H) * 0.46);
+const toScreen = (x, y) => [CXf() + (x - view.x) * baseScale() * view.z, H / 2 - (y - view.y) * baseScale() * view.z];
+const toWorld = (sx, sy) => [(sx - CXf()) / (baseScale() * view.z) + view.x, -(sy - H / 2) / (baseScale() * view.z) + view.y];
 
 function focusPlanet(i) {
   const p = S.planets.get(i); if (!p) return;
@@ -662,7 +670,7 @@ function draw(t) {
   const ps = [...S.planets.values()];
 
   // Mundo -> tela (y para cima)
-  const wm = [DPR * sc, 0, 0, -DPR * sc, DPR * (W / 2 - view.x * sc), DPR * (H / 2 + view.y * sc)];
+  const wm = [DPR * sc, 0, 0, -DPR * sc, DPR * (CXf() - view.x * sc), DPR * (H / 2 + view.y * sc)];
   ctx.setTransform(...wm);
   // fundo do disco
   ctx.fillStyle = '#030406'; ctx.beginPath(); ctx.arc(0, 0, SEC.geo ? 1.004 : R1, 0, 7); ctx.fill();
@@ -865,7 +873,7 @@ cv.addEventListener('wheel', (e) => {
   const nz = Math.min(14, Math.max(0.7, view.tz * Math.exp(-e.deltaY * 0.0015)));
   // mantém o ponto sob o cursor parado
   const s = baseScale() * nz;
-  view.tz = view.z = nz; view.tx = view.x = wx - (sx - W / 2) / s; view.ty = view.y = wy + (sy - H / 2) / s;
+  view.tz = view.z = nz; view.tx = view.x = wx - (sx - CXf()) / s; view.ty = view.y = wy + (sy - H / 2) / s;
 }, { passive: false });
 cv.addEventListener('dblclick', () => { view.tx = 0; view.ty = 0; view.tz = 1; });
 $('zoomIn').onclick = () => { view.tz = Math.min(14, view.tz * 1.5); };
@@ -882,9 +890,31 @@ window.addEventListener('keydown', (e) => {
 setInterval(() => {
   if (S.assign[0]) {
     const left = (S.assign[0].expiresIn || 0) - (Date.now() - S.assignAt) / 1000;
-    $('moTimer').textContent = left > 0 ? 'Termina em ' + dur(left) : 'Encerrada';
+    $('moTimer').textContent = left > 0 ? dur(left).toUpperCase() : 'ENCERRADA';
   }
 }, 1000);
+
+/* O painel do planeta ocupa o lugar da Ordem Principal enquanto estiver aberto. */
+const detailWatch = new MutationObserver(() => { $('moCard').hidden = !$('detail').hidden || !S.assign[0]; });
+detailWatch.observe($('detail'), { attributes: true, attributeFilter: ['hidden'] });
+
+/* ================= Gavetas ================= */
+function openDrawer(tab) {
+  const d = $('drawer');
+  const same = !d.hidden && d.dataset.tab === tab;
+  d.hidden = same; d.dataset.tab = tab;
+  for (const sec of d.querySelectorAll('section')) sec.hidden = sec.dataset.tab !== tab;
+  for (const b of document.querySelectorAll('[data-open]')) b.setAttribute('aria-pressed', !same && b.dataset.open === tab);
+  if (!same && tab === 'estatisticas') requestAnimationFrame(drawChart);
+}
+for (const b of document.querySelectorAll('[data-open]')) b.addEventListener('click', () => openDrawer(b.dataset.open));
+$('closeDrawer').addEventListener('click', () => { $('drawer').hidden = true; for (const b of document.querySelectorAll('[data-open]')) b.setAttribute('aria-pressed', false); });
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = { f: 'frentes', d: 'despachos', e: 'estatisticas' }[e.key.toLowerCase()];
+  if (k) openDrawer(k);
+  if (e.key === 'Escape') $('closeDrawer').click();
+});
 
 /* ================= Atualização do app ================= */
 if (window.hd?.version) window.hd.version().then((v) => { $('ver').textContent = 'Versão ' + v; });
