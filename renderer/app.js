@@ -49,7 +49,7 @@ const dateFmt = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short
 async function get(path) {
   const r = window.hd ? await window.hd.get(path) : await fetch('/api/' + path).then((x) => x.json());
   if (!r.ok) throw new Error(r.error || 'falha');
-  S.source = r.source;
+  if (!path.startsWith('geo/')) S.source = r.source;
   return r.data;
 }
 
@@ -407,11 +407,55 @@ function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >
 // Cada célula de uma grade polar recebe o setor do planeta mais próximo.
 // As bordas entre células viram arcos e linhas radiais.
 const NR = 15, NT = 100, R0 = 0.13, R1 = 1.0;
-const SEC = { info: null, cells: null, paths: new Map(), border: null, state: new Map() };
+const SEC = { geo: loadJSON('hd-sectors-v1', null), key: null, info: null, cells: null, paths: new Map(), border: null, state: new Map() };
+const GEO_KEY = 'hd-sectors-v1';
+// Converte o SVG dos setores (centro 499,1; raio ~455) para as coordenadas dos planetas.
+function geoPaths(geo) {
+  const C = 499.1, K = 455;
+  const out = new Map();
+  for (const [name, d] of Object.entries(geo.paths || {})) {
+    const path = new Path2D();
+    for (const m of d.matchAll(/([MLZ])([^MLZ]*)/g)) {
+      if (m[1] === 'Z') { path.closePath(); continue; }
+      const n = m[2].trim().split(/[\s,]+/).map(Number);
+      for (let i = 0; i + 1 < n.length; i += 2) {
+        const x = (n[i] - C) / K, y = (C - n[i + 1]) / K;
+        if (m[1] === 'M' && i === 0) path.moveTo(x, y); else path.lineTo(x, y);
+      }
+    }
+    out.set(name, path);
+  }
+  return out;
+}
 function buildSectors() {
-  if (SEC.info === S.info || !S.planets.size) return;
-  SEC.info = S.info;
+  if (!S.planets.size) return;
+  const key = S.info && SEC.geo ? 'geo' : S.info;
+  if (SEC.info === S.info && SEC.key === key) return;
+  SEC.info = S.info; SEC.key = key;
   const ps = [...S.planets.values()];
+  if (SEC.geo) {
+    // Setores reais do mapa: cada planeta pertence ao setor pelo nome.
+    SEC.paths = geoPaths(SEC.geo);
+    const sectorOf = new Map();
+    for (const p of ps) {
+      let s = p.meta?.[1];
+      if (!SEC.paths.has(s)) {
+        let bd = 9;
+        for (const q of ps) { const qs = q.meta?.[1]; if (q !== p && SEC.paths.has(qs)) { const d = (q.x - p.x) ** 2 + (q.y - p.y) ** 2; if (d < bd) { bd = d; s = qs; } } }
+      }
+      sectorOf.set(p.i, s);
+    }
+    SEC.sectorOf = sectorOf;
+    const b = new Path2D();
+    for (const path of SEC.paths.values()) b.addPath(path);
+    SEC.border = b;
+    sectorStates();
+    return;
+  }
+  buildGridSectors(ps);
+  sectorStates();
+}
+function buildGridSectors(ps) {
   // planetas novos vêm com setor 0: herdam o setor do vizinho mais próximo
   const sectorOf = new Map();
   for (const p of ps) {
@@ -519,7 +563,7 @@ function draw(t) {
   const wm = [DPR * sc, 0, 0, -DPR * sc, DPR * (W / 2 - view.x * sc), DPR * (H / 2 + view.y * sc)];
   ctx.setTransform(...wm);
   // fundo do disco
-  ctx.fillStyle = '#030406'; ctx.beginPath(); ctx.arc(0, 0, R1, 0, 7); ctx.fill();
+  ctx.fillStyle = '#030406'; ctx.beginPath(); ctx.arc(0, 0, SEC.geo ? 1.004 : R1, 0, 7); ctx.fill();
   for (const [s, path] of SEC.paths) {
     const st = SEC.state.get(s); if (!st) continue;
     if (st.full) { ctx.fillStyle = ctx.strokeStyle = DARK[st.f] || hexA(faction(st.f).color, 0.3); ctx.lineWidth = 0.8 / sc; ctx.fill(path); ctx.stroke(path); }
@@ -532,7 +576,7 @@ function draw(t) {
   ctx.lineWidth = 1.1 / sc; ctx.strokeStyle = 'rgba(170,175,185,.55)';
   if (SEC.border) ctx.stroke(SEC.border);
   ctx.lineWidth = 1.2 / sc; ctx.strokeStyle = 'rgba(170,175,185,.6)';
-  ctx.beginPath(); ctx.arc(0, 0, R1, 0, 7); ctx.stroke();
+  ctx.beginPath(); ctx.arc(0, 0, SEC.geo ? 1.004 : R1, 0, 7); ctx.stroke();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
 
   // Rotas de suprimento: brilho na cor do dono quando os dois lados são da mesma facção
@@ -764,6 +808,7 @@ async function start() {
     build(null); renderNews(); renderStats();
     S.firstLoad = true;
   }
+  get('geo/sectors').then((g) => { if (g?.paths) { SEC.geo = g; SEC.key = null; saveJSON(GEO_KEY, g); } }).catch(() => {});
   try {
     await loadInfo();
     S.assignAt = Date.now();

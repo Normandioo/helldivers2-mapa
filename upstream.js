@@ -23,7 +23,12 @@ async function tryFetch(url, headers, ms) {
   }
 }
 
+// Contorno dos setores do mapa (licença GPL, autor TauCetiV, via helldivers.wiki.gg).
+// É baixado na hora em vez de vir embutido no app.
+const SECTORS_URL = 'https://raw.githubusercontent.com/helldivers-2/companion/main/src/_data/sectors.json';
+
 async function getWar(path, lang = 'pt-BR') {
+  if (path === 'geo/sectors') return { source: 'comunidade', data: await tryFetch(SECTORS_URL, { 'User-Agent': 'helldivers-mapa' }, 20000) };
   if (!ALLOWED.some((re) => re.test(path))) throw new Error('Caminho não permitido: ' + path);
   const base = process.env.HD_UPSTREAM;
   const headers = { 'Accept-Language': lang, 'User-Agent': 'helldivers-mapa/0.1' };

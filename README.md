@@ -34,6 +34,7 @@ node server.js     # depois abra http://localhost:5173
 
 - **API oficial do jogo** (`api.live.prod.thehelldiversgame.com`), a mesma que o jogo usa, em português (pt-BR). É a fonte principal.
 - **API comunitária** (`api.helldivers2.dev`), usada automaticamente se a oficial falhar.
+- **Contorno dos setores**: mapa de setores de TauCetiV (helldivers.wiki.gg), licença GPL, publicado em [helldivers-2/companion](https://github.com/helldivers-2/companion). O app baixa esse arquivo ao abrir (não vem embutido) e guarda uma cópia; se não conseguir, calcula os setores a partir dos planetas.
 - **Nomes, setores e biomas** dos planetas: [helldivers-2/json](https://github.com/helldivers-2/json), gerados em `renderer/planets.js`.
 
 A API oficial não libera acesso direto do navegador (sem CORS), por isso as buscas passam pelo processo principal do Electron (`upstream.js`) ou pelo `server.js` no modo navegador.
