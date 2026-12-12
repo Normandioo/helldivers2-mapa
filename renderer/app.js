@@ -262,7 +262,22 @@ const ICONS = {
   3: '<path fill-rule="evenodd" fill="currentColor" d="M11 1h2v2.5h-2z M5 4h14v10l-2 2v5H7v-5l-2-2z M7.5 7.5h3.6v3H7.5z M12.9 7.5h3.6v3h-3.6z M8.8 16.5h1.6v3H8.8z M11.2 16.5h1.6v3h-1.6z M13.6 16.5h1.6v3h-1.6z"/>',
   4: '<path fill-rule="evenodd" fill="currentColor" d="M2 9.5C5 5 9 3 12 3s7 2 10 6.5C19 14 15 16 12 16s-7-2-10-6.5z M12 6.3a3.2 3.2 0 100 6.4 3.2 3.2 0 000-6.4z M6.6 16.6L4.5 22h1.7l2.2-4.7z M11.2 17.4h1.6V22h-1.6z M17.4 16.6l2.1 5.4h-1.7l-2.2-4.7z"/>',
 };
-const fic = (f, cls = '') => FACTIONS[f] ? `<svg class="ic f ${cls}" viewBox="0 0 24 24" style="color:${FACTIONS[f].color}" aria-label="${FACTIONS[f].name}">${ICONS[f]}</svg>` : '';
+// Símbolos oficiais das facções: baixados ao abrir (não vêm dentro do app), do repositório helldivers-2/companion.
+// Se não carregarem, ficam os desenhos próprios acima.
+const FAC_URL = 'https://raw.githubusercontent.com/helldivers-2/companion/main/src/img/factions/';
+const FAC_IMG = {};
+for (const [f, n] of [[1, 'humans'], [2, 'terminids'], [3, 'automaton'], [4, 'illuminate']]) {
+  const im = new Image();
+  im.onload = () => { FAC_IMG[f] = im; if (FAC_IMG[1] && FAC_IMG[2] && FAC_IMG[3] && FAC_IMG[4]) rerenderIcons(); };
+  im.src = FAC_URL + n + '.webp';
+}
+function rerenderIcons() {
+  $('frontFilter').querySelectorAll('button').forEach((b) => { const f = +b.dataset.f; if (f) b.innerHTML = fic(f) + FILTERS.find((x) => x[0] === f)[1]; });
+  if (!S.planets.size) return;
+  renderHeader(); renderFronts(); renderMO(); renderStats();
+  if (S.selected != null) renderDetail();
+}
+const fic = (f, cls = '') => FAC_IMG[f] ? `<img class="ic f img ${cls}" src="${FAC_IMG[f].src}" alt="${FACTIONS[f].name}">` : FACTIONS[f] ? `<svg class="ic f ${cls}" viewBox="0 0 24 24" style="color:${FACTIONS[f].color}" aria-label="${FACTIONS[f].name}">${ICONS[f]}</svg>` : '';
 const ICON_PATH = Object.fromEntries(Object.entries(ICONS).map(([k, v]) => [k, new Path2D(v.match(/ d="([^"]+)"/)[1])]));
 function renderHeader() {
   const all = [...S.planets.values()];
@@ -274,7 +289,7 @@ function renderHeader() {
   $('factionBar').innerHTML = [1, 2, 3, 4].map((f) => `<div title="${FACTIONS[f].name}: ${byF[f]} planetas" style="width:${(byF[f] / all.length) * 100}%;background:${FACTIONS[f].color}"></div>`).join('');
   $('factionLegend').innerHTML = [1, 2, 3, 4].map((f) => `<span>${fic(f)}${FACTIONS[f].name}<b>${byF[f]} planetas</b></span>`).join('');
   const label = { 2: 'Contra Terminídeos', 3: 'Contra Autômatos', 4: 'Contra Iluminados' };
-  $('factionRows').innerHTML = [2, 3, 4].map((f) => `<div class="frow" style="color:${FACTIONS[f].color}"><svg viewBox="0 0 24 24">${ICONS[f]}</svg><span>${label[f]}</span><b>${fmt.format(plF[f])}</b></div>`).join('');
+  $('factionRows').innerHTML = [2, 3, 4].map((f) => `<div class="frow" style="color:${FACTIONS[f].color}">${fic(f)}<span>${label[f]}</span><b>${fmt.format(plF[f])}</b></div>`).join('');
   renderDonut(all, total);
   if (S.status) $('impact').textContent = 'x ' + (S.status.impactMultiplier || 0).toFixed(6).replace('.', ',');
   recordChart(plF);
@@ -410,9 +425,9 @@ function renderStats() {
     ['Missões perdidas', `${fmt.format(g.missionsLost)} (${pct(played ? g.missionsLost / played : 0)})`, ic('warn')],
     ['Tempo em missão', `${fmt.format(Math.round(g.missionTime / 3600 / 24 / 365))} anos`, ic('clock')],
     ['Disparos', fmt.format(g.bulletsFired), ic('bullet')],
-    ['Terminídeos eliminados', fmt.format(g.bugKills), `<svg class="ic f" viewBox="0 0 24 24" style="color:${FACTIONS[2].color}">${ICONS[2]}</svg>`],
-    ['Autômatos eliminados', fmt.format(g.automatonKills), `<svg class="ic f" viewBox="0 0 24 24" style="color:${FACTIONS[3].color}">${ICONS[3]}</svg>`],
-    ['Iluminados eliminados', fmt.format(g.illuminateKills), `<svg class="ic f" viewBox="0 0 24 24" style="color:${FACTIONS[4].color}">${ICONS[4]}</svg>`],
+    ['Terminídeos eliminados', fmt.format(g.bugKills), fic(2)],
+    ['Autômatos eliminados', fmt.format(g.automatonKills), fic(3)],
+    ['Iluminados eliminados', fmt.format(g.illuminateKills), fic(4)],
     ['Helldivers mortos', fmt.format(g.deaths), ic('skull')],
     ['Inimigos por morte', ((g.bugKills + g.automatonKills + g.illuminateKills) / Math.max(1, g.deaths)).toFixed(1).replace('.', ','), ic('ratio')],
     ['Fogo amigo', fmt.format(g.friendlies), ic('friendly')],
@@ -668,9 +683,14 @@ function drawEmblems(ps, sc) {
   const size = Math.max(18, Math.min(44, sc * 0.075));
   for (const g of groups.values()) {
     const f = +Object.entries(g.f).sort((a, b) => b[1] - a[1])[0][0];
-    const path = ICON_PATH[f]; if (!path) continue;
+    const path = ICON_PATH[f], img = FAC_IMG[f]; if (!path) continue;
     const [x, y] = toScreen(g.x / g.n, g.y / g.n);
     if (x < -50 || y < -50 || x > W + 50 || y > H + 50) continue;
+    if (img) {
+      const k = size * 1.15 / Math.max(img.naturalWidth, img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
+      ctx.globalAlpha = 0.85; ctx.drawImage(img, x - w / 2, y - h / 2, w, h); ctx.globalAlpha = 1;
+      continue;
+    }
     ctx.save();
     ctx.translate(x - size / 2, y - size / 2); ctx.scale(size / 24, size / 24);
     ctx.globalAlpha = 0.7; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.stroke(path); ctx.fillStyle = faction(f).color; ctx.fill(path, 'evenodd');

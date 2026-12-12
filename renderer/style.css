@@ -42,7 +42,7 @@ h1 { margin: 0; font-family: var(--stencil) !important; font-size: 34px; line-he
 .kpis dd { margin: 0; font-size: 24px; line-height: 1.1; font-weight: 700; color: #fff; font-variant-numeric: tabular-nums; letter-spacing: .02em; }
 .frows { display: grid; gap: 4px; margin-top: 16px; }
 .frow { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: center; font-size: 13px; color: #c9ced5; }
-.frow svg { width: 16px; height: 16px; }
+.frow .ic { width: 18px; height: 18px; margin: 0; }
 .frow b { font-size: 17px; font-weight: 600; font-variant-numeric: tabular-nums; }
 
 /* Superior direito */
@@ -237,3 +237,4 @@ h1 { margin: 0; font-family: var(--stencil) !important; font-size: 34px; line-he
 .dgrid dd .ic.f, #tip .ic.f { width: 14px; height: 14px; margin-right: 4px; }
 .toast.wf { display: flex; gap: 10px; align-items: flex-start; }
 .toast .ic.tbig { width: 30px; height: 30px; margin: 2px 0 0; }
+.ic.img { object-fit: contain; }
