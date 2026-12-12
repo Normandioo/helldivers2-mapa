@@ -81,6 +81,7 @@ async function loadNews() {
   S.news = (n || []).sort((a, b) => b.published - a.published);
   if (!S.firstLoad) for (const x of S.news) if (!known.has(x.id)) toast('Novo despacho', (x.message || '').split('\n')[0].slice(0, 120), null, '#ffe200');
   renderNews();
+  renderTicker();
 }
 async function loadSummary() { S.summary = await get(`Stats/war/${S.warId}/summary`); renderStats(); }
 
@@ -227,30 +228,123 @@ function renderMO() {
   const s = a.setting || {};
   $('moTitle').textContent = s.overrideTitle || 'Ordem Principal';
   $('moBrief').innerHTML = richText(s.overrideBrief || s.taskDescription || '');
+  const left = (a.expiresIn || 0) - (Date.now() - (S.assignAt || Date.now())) / 1000;
   $('moTasks').innerHTML = (s.tasks || []).map((t, k) => {
     const d = decodeTask(t, a.progress?.[k] ?? 0);
     const p = d.planet != null ? S.planets.get(d.planet) : null;
     let sub = '';
-    if (d.frac != null) sub = `<div class="bar"><div style="width:${Math.min(100, d.frac * 100)}%;background:var(--acc)"></div></div><small class="muted">${fmt.format(d.prog)} / ${fmt.format(d.goal)} · ${pct(Math.min(1, d.frac))}</small>`;
-    else if (p && p.lib != null) sub = `<div class="bar"><div style="width:${p.lib * 100}%;background:${faction(p.enemy).color}"></div></div><small class="muted">${p.kind === 'defesa' ? 'Defesa' : 'Libertação'} ${pct(p.lib)} · ${fmt.format(p.players)} Helldivers</small>`;
-    else if (p) sub = `<small class="muted">Controle: ${esc(faction(p.owner).name)}</small>`;
-    return `<li class="${d.done ? 'done' : ''}" ${d.planet != null ? `data-planet="${d.planet}"` : ''}><div class="t"><span class="ck">${d.done ? '✓' : ''}</span><span>${esc(d.text)}</span></div>${sub}</li>`;
+    if (d.frac != null) sub = `<div class="bar big"><div style="width:${Math.min(100, d.frac * 100)}%;background:var(--acc)"></div><span>${pct(Math.min(1, d.frac))}</span></div><div class="proj"><span>${fmt.format(d.prog)} / ${fmt.format(d.goal)}</span></div>`;
+    else if (p && p.lib != null) {
+      const col = p.kind === 'defesa' ? FACTIONS[1].color : faction(p.enemy).color;
+      let proj = '';
+      if (p.rate != null) {
+        const end = Math.max(0, Math.min(1, p.lib + p.rate * left / 3600));
+        const eta = p.rate > 0 ? ((1 - p.lib) / p.rate) * 3600 : Infinity;
+        proj = `<div class="proj"><span>Resultado previsto: <b class="${end >= 1 ? 'up' : 'down'}">${pct(end)}</b></span><span>${isFinite(eta) ? 'Conclui em ' + dur(eta) : 'Sem avanço'}</span></div>`;
+      } else proj = `<div class="proj"><span>Calculando ritmo…</span><span>${fmt.format(p.players)} Helldivers</span></div>`;
+      sub = `<div class="bar big"><div style="width:${p.lib * 100}%;background:${col}"></div><span>${pct(p.lib)} ${p.kind === 'defesa' ? 'defendido' : 'libertado'}</span></div>${proj}`;
+    } else if (p) sub = `<div class="proj"><span>Controle: <b style="color:${faction(p.owner).color}">${esc(faction(p.owner).name)}</b></span><span>${fmt.format(p.players)} Helldivers</span></div>`;
+    return `<li class="${d.done ? 'done' : ''}" ${d.planet != null ? `data-planet="${d.planet}"` : ''}><span class="opt">Objetivo ${k + 1}</span><div class="t"><span class="ck">${d.done ? '✓' : ''}</span><span>${esc(d.text)}</span></div>${sub}</li>`;
   }).join('');
   const rw = s.rewards?.length ? s.rewards : s.reward ? [s.reward] : [];
-  $('moReward').innerHTML = rw.length ? 'Recompensa: ' + rw.map((r) => `<b>${fmt.format(r.amount)}</b> ${r.type === 1 ? 'medalhas' : 'itens'}`).join(' + ') : '';
+  $('moReward').innerHTML = rw.length ? `<span>Recompensa<br>${rw.some((r) => r.type === 1) ? 'Medalhas' : 'Itens'}</span><b>${rw.map((r) => fmt.format(r.amount)).join(' + ')}</b>` : '';
+  $('moReward').hidden = !rw.length;
+  renderTicker();
 }
 $('moTasks').addEventListener('click', (e) => { const li = e.target.closest('li[data-planet]'); if (li) focusPlanet(+li.dataset.planet); });
 
 /* ================= Painéis ================= */
+const ICONS = {
+  1: '<path d="M12 2l8 3v6c0 5-3.5 9-8 11-4.5-2-8-6-8-11V5z" fill="currentColor"/>',
+  2: '<path d="M12 3c3 0 5 2.5 5 6 0 2-1 3.5-2 4.5l3 2-1 1.5-3-2c-.6 2.5-1.2 5-2 6-.8-1-1.4-3.5-2-6l-3 2-1-1.5 3-2C8 12.5 7 11 7 9c0-3.5 2-6 5-6z" fill="currentColor"/>',
+  3: '<path d="M12 2l2 3h4l-1 4 3 3-3 3 1 4h-4l-2 3-2-3H6l1-4-3-3 3-3-1-4h4z M12 9a3 3 0 100 6 3 3 0 000-6z" fill="currentColor" fill-rule="evenodd"/>',
+  4: '<path d="M2 12c3-5 7-7 10-7s7 2 10 7c-3 5-7 7-10 7s-7-2-10-7z M12 8.5a3.5 3.5 0 100 7 3.5 3.5 0 000-7z" fill="currentColor" fill-rule="evenodd"/>',
+};
 function renderHeader() {
   const all = [...S.planets.values()];
   const total = all.reduce((a, p) => a + p.players, 0);
   animateNumber($('totalPlayers'), total);
-  const byF = { 1: 0, 2: 0, 3: 0, 4: 0 }, plF = { 2: 0, 3: 0, 4: 0 };
-  for (const p of all) { byF[p.owner] = (byF[p.owner] || 0) + 1; if (p.campaign && plF[p.enemy] != null) plF[p.enemy] += p.players; }
+  const byF = { 1: 0, 2: 0, 3: 0, 4: 0 }, plF = { 1: 0, 2: 0, 3: 0, 4: 0 };
+  for (const p of all) { byF[p.owner] = (byF[p.owner] || 0) + 1; const f = p.campaign ? p.enemy : 1; plF[f] = (plF[f] || 0) + p.players; }
+  S.plF = plF;
   $('factionBar').innerHTML = [1, 2, 3, 4].map((f) => `<div title="${FACTIONS[f].name}: ${byF[f]} planetas" style="width:${(byF[f] / all.length) * 100}%;background:${FACTIONS[f].color}"></div>`).join('');
-  $('factionLegend').innerHTML = [1, 2, 3, 4].map((f) => `<span><i class="dot" style="background:${FACTIONS[f].color}"></i>${FACTIONS[f].name}<b>${byF[f]} planetas${f > 1 ? ' · ' + fmtC.format(plF[f]) + ' em combate' : ''}</b></span>`).join('');
+  $('factionLegend').innerHTML = [1, 2, 3, 4].map((f) => `<span><i class="dot" style="background:${FACTIONS[f].color}"></i>${FACTIONS[f].name}<b>${byF[f]} planetas</b></span>`).join('');
+  const label = { 1: 'Fora das frentes', 2: 'Contra Terminídeos', 3: 'Contra Autômatos', 4: 'Contra Iluminados' };
+  $('factionRows').innerHTML = [1, 2, 3, 4].map((f) => `<div class="frow" style="border-color:${hexA(FACTIONS[f].color, 0.6)};color:${FACTIONS[f].color}"><svg viewBox="0 0 24 24">${ICONS[f]}</svg><span><b>${fmt.format(plF[f])}</b><small>${label[f]}</small></span><em>${pct(total ? plF[f] / total : 0, 2)}</em></div>`).join('');
+  renderDonut(all, total);
+  if (S.status) $('impact').textContent = 'x ' + (S.status.impactMultiplier || 0).toFixed(6).replace('.', ',');
+  recordChart(plF);
 }
+function renderDonut(all, total) {
+  const top = all.filter((p) => p.players > 0).sort((a, b) => b.players - a.players);
+  const items = top.slice(0, 6).map((p) => ({ i: p.i, name: p.name, v: p.players, col: faction(p.campaign ? p.enemy : 1).color }));
+  const rest = total - items.reduce((a, x) => a + x.v, 0);
+  if (rest > 0) items.push({ name: 'Outros', v: rest, col: '#3a4558' });
+  let a0 = -Math.PI / 2;
+  const arc = (a, r) => [100 + Math.cos(a) * r, 100 + Math.sin(a) * r];
+  $('donut').innerHTML = items.map((it, k) => {
+    const a1 = a0 + (it.v / (total || 1)) * Math.PI * 2 - 1e-4;
+    const [x0, y0] = arc(a0, 96), [x1, y1] = arc(a1, 96), [x2, y2] = arc(a1, 58), [x3, y3] = arc(a0, 58);
+    const big = a1 - a0 > Math.PI ? 1 : 0;
+    const shade = k < 6 ? 1 - k * 0.1 : 1;
+    const d = `M${x0},${y0}A96,96 0 ${big} 1 ${x1},${y1}L${x2},${y2}A58,58 0 ${big} 0 ${x3},${y3}Z`;
+    a0 = a1 + 1e-4;
+    return `<path d="${d}" fill="${it.col}" fill-opacity="${shade}" ${it.i != null ? `data-i="${it.i}"` : ''}><title>${esc(it.name)}: ${fmt.format(it.v)}</title></path>`;
+  }).join('');
+  $('donutLegend').innerHTML = items.map((it) => `<li ${it.i != null ? `data-i="${it.i}"` : ''}><i class="dot" style="background:${it.col}"></i><span>${esc(it.name)}</span><b title="${Math.round((it.v / (total || 1)) * 100)}%">${fmtC.format(it.v)}</b></li>`).join('');
+}
+for (const id of ['donut', 'donutLegend']) $(id).addEventListener('click', (e) => { const el = e.target.closest('[data-i]'); if (el) focusPlanet(+el.dataset.i); });
+
+/* Gráfico: Helldivers por inimigo ao longo das últimas horas (medido pelo app) */
+const CHART_KEY = 'hd-chart-v1';
+S.chart = loadJSON(CHART_KEY, []);
+function recordChart(plF) {
+  const now = Date.now(), last = S.chart[S.chart.length - 1];
+  if (last && now - last[0] < 60e3) return;
+  S.chart.push([now, plF[2], plF[3], plF[4], +(S.status?.impactMultiplier || 0)]);
+  S.chart = S.chart.filter((x) => now - x[0] < 24 * 3600e3);
+  saveJSON(CHART_KEY, S.chart);
+  drawChart();
+}
+function drawChart() {
+  const svg = $('chart'), W2 = svg.clientWidth, H2 = svg.clientHeight;
+  if (!W2 || !H2) return;
+  const d = S.chart;
+  if (d.length < 2) { svg.innerHTML = `<text x="${W2 / 2}" y="${H2 / 2}" text-anchor="middle">O gráfico se forma enquanto o app fica aberto</text>`; return; }
+  const L = 44, R = 10, T = 10, B = 22;
+  const t0 = d[0][0], t1 = d[d.length - 1][0];
+  const max = Math.max(1, ...d.flatMap((x) => [x[1], x[2], x[3]])) * 1.1;
+  const X = (t) => L + ((t - t0) / Math.max(1, t1 - t0)) * (W2 - L - R), Y = (v) => T + (1 - v / max) * (H2 - T - B);
+  let out = '';
+  for (let k = 0; k <= 4; k++) { const v = (max / 4) * k, y = Y(v); out += `<line x1="${L}" x2="${W2 - R}" y1="${y}" y2="${y}" stroke="#1c2433"/><text x="${L - 6}" y="${y + 4}" text-anchor="end">${fmtC.format(v)}</text>`; }
+  const hrs = (t1 - t0) / 3600e3;
+  for (let k = 0; k <= 4; k++) { const t = t0 + ((t1 - t0) * k) / 4; out += `<text x="${X(t)}" y="${H2 - 6}" text-anchor="${k === 0 ? 'start' : k === 4 ? 'end' : 'middle'}">${new Date(t).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}</text>`; }
+  for (const [col, f] of [[1, 2], [2, 3], [3, 4]]) {
+    const c = FACTIONS[f].color;
+    const pts = d.map((x) => `${X(x[0]).toFixed(1)},${Y(x[col]).toFixed(1)}`).join(' ');
+    out += `<polygon points="${L},${Y(0)} ${pts} ${X(t1)},${Y(0)}" fill="${hexA(c, 0.08)}"/><polyline points="${pts}" fill="none" stroke="${c}" stroke-width="2"/>`;
+  }
+  svg.innerHTML = out;
+  $('chartRange').textContent = hrs >= 1 ? `· últimas ${Math.round(hrs)} h` : `· últimos ${Math.max(1, Math.round(hrs * 60))} min`;
+}
+const chartResize = new ResizeObserver(drawChart);
+chartResize.observe($('chart'));
+
+/* Faixa de notícias e relógio */
+function renderTicker() {
+  const items = [];
+  const a = S.assign[0];
+  if (a) items.push(['Ordem Principal', a.setting?.overrideTitle || '']);
+  for (const g of S.status?.globalEvents || []) if (g.title) items.push(['Alto Comando', g.title]);
+  for (const n of S.news.slice(0, 5)) items.push(['Despacho', (n.message || '').replace(/<[^>]+>/g, '').split('\n')[0].slice(0, 160)]);
+  const html = items.map(([k, v]) => `<span><b>${esc(k)}</b>${esc(v)}</span>`).join('');
+  if ($('tickerTrack').dataset.h !== html) { $('tickerTrack').dataset.h = html; $('tickerTrack').innerHTML = html; }
+}
+setInterval(() => {
+  const now = new Date();
+  $('warClock').innerHTML = `<b>${now.toLocaleTimeString('pt-BR')}</b> · ${now.toLocaleDateString('pt-BR')}`;
+}, 1000);
+
 function animateNumber(el, to) {
   const from = +el.dataset.v || 0; el.dataset.v = to;
   const t0 = performance.now();
@@ -296,7 +390,7 @@ $('fronts').addEventListener('click', (e) => { const li = e.target.closest('li[d
 
 function renderEvents() {
   const ev = (S.status?.globalEvents || []).filter((g) => g.title || g.message);
-  $('gEvents').innerHTML = ev.map((g, k) => `<div class="gev" data-k="${k}"><h3>${esc(g.title || 'Comunicado do Alto Comando')}</h3><p>${richText(g.message)}</p>${(g.message || '').length > 280 ? '<button>Ler tudo</button>' : ''}</div>`).join('');
+  $('gEvents').innerHTML = ev.map((g, k) => `<div class="gev" data-k="${k}"><small>Campanha ativa</small><h3>${esc(g.title || 'Comunicado do Alto Comando')}</h3><p>${richText(g.message)}</p>${(g.message || '').length > 280 ? '<button>Ler tudo</button>' : ''}</div>`).join('');
 }
 $('gEvents').addEventListener('click', (e) => { if (e.target.tagName === 'BUTTON') { const g = e.target.closest('.gev'); g.classList.toggle('open'); e.target.textContent = g.classList.contains('open') ? 'Mostrar menos' : 'Ler tudo'; } });
 
@@ -305,12 +399,20 @@ function renderNews() {
 }
 function renderStats() {
   const g = S.summary?.galaxy_stats; if (!g) return;
+  const played = g.missionsWon + g.missionsLost;
   const rows = [
-    ['Missões vencidas', g.missionsWon], ['Missões perdidas', g.missionsLost], ['Taxa de sucesso', g.missionSuccessRate + '%'],
-    ['Helldivers mortos', g.deaths], ['Terminídeos eliminados', g.bugKills], ['Autômatos eliminados', g.automatonKills],
-    ['Iluminados eliminados', g.illuminateKills], ['Fogo amigo', g.friendlies],
+    ['Missões vencidas', `${fmt.format(g.missionsWon)} (${pct(played ? g.missionsWon / played : 0)})`],
+    ['Missões perdidas', `${fmt.format(g.missionsLost)} (${pct(played ? g.missionsLost / played : 0)})`],
+    ['Tempo em missão', `${fmt.format(Math.round(g.missionTime / 3600 / 24 / 365))} anos`],
+    ['Disparos', fmt.format(g.bulletsFired)],
+    ['Terminídeos eliminados', fmt.format(g.bugKills)],
+    ['Autômatos eliminados', fmt.format(g.automatonKills)],
+    ['Iluminados eliminados', fmt.format(g.illuminateKills)],
+    ['Helldivers mortos', fmt.format(g.deaths)],
+    ['Inimigos por morte', ((g.bugKills + g.automatonKills + g.illuminateKills) / Math.max(1, g.deaths)).toFixed(1).replace('.', ',')],
+    ['Fogo amigo', fmt.format(g.friendlies)],
   ];
-  $('stats').innerHTML = rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${typeof v === 'number' ? fmtC.format(v) : esc(v)}</dd></div>`).join('');
+  $('stats').innerHTML = rows.filter(([, v]) => !/NaN/.test(v)).map(([k, v]) => `<div><dt>${k}</dt><dd>${esc(v)}</dd></div>`).join('');
 }
 
 function renderDetail() {
@@ -626,7 +728,7 @@ function draw(t) {
 
   // Planetas
   const showAll = $('optNames').checked || view.z > 1.3;
-  const pr = Math.max(4.5, Math.min(16, 5.5 * Math.sqrt(view.z)));
+  const pr = Math.max(3, Math.min(16, baseScale() * 0.0125 * Math.sqrt(view.z)));
   const labels = [];
   for (const p of ps) {
     if (p.i === 0 || (!p.x && !p.y)) continue;

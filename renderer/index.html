@@ -11,44 +11,85 @@
 </head>
 <body>
 <div id="app">
-  <aside id="side">
-    <header id="brand">
-      <div class="row">
-        <h1>Guerra Galáctica</h1>
-        <span id="live" class="live off"><i></i><span id="liveText">Conectando</span></span>
+  <header id="topbar">
+    <div class="brand"><img src="icon.png" alt=""><h1>Guerra Galáctica</h1></div>
+    <span id="live" class="live off"><i></i><span id="liveText">Conectando</span></span>
+    <div id="ticker" aria-label="Últimas notícias"><div id="tickerTrack"></div></div>
+    <div id="warClock" class="clock" title="Tempo de guerra"></div>
+  </header>
+
+  <aside id="left" class="col">
+    <section class="panel">
+      <h2 class="ph">Distribuição dos Helldivers</h2>
+      <div class="pb">
+        <div class="players"><b id="totalPlayers">—</b><span>em combate agora</span></div>
+        <div class="donutWrap"><svg id="donut" viewBox="0 0 200 200" role="img" aria-label="Helldivers por planeta"></svg><ul id="donutLegend"></ul></div>
+        <div id="factionRows" class="frows"></div>
       </div>
-      <div id="players" class="players"><b id="totalPlayers">—</b><span>Helldivers em combate agora</span></div>
-      <div id="factionBar" class="fbar"></div>
-      <div id="factionLegend" class="flegend"></div>
-    </header>
-
-    <section id="moCard" class="card mo" hidden>
-      <div class="cardhead"><h2 id="moTitle">Ordem Principal</h2><span id="moTimer" class="timer"></span></div>
-      <p id="moBrief" class="brief"></p>
-      <ol id="moTasks" class="tasks"></ol>
-      <div id="moReward" class="reward"></div>
     </section>
+    <section class="panel">
+      <h2 class="ph">Planetas controlados</h2>
+      <div class="pb">
+        <div id="factionBar" class="fbar"></div>
+        <div id="factionLegend" class="flegend"></div>
+      </div>
+    </section>
+    <section class="panel">
+      <h2 class="ph">Estatísticas da guerra</h2>
+      <div class="pb"><dl id="stats" class="stats"></dl></div>
+    </section>
+  </aside>
 
+  <main id="center">
+    <section class="panel mapPanel">
+      <h2 class="ph">Teatro de guerra</h2>
+      <div id="mapWrap">
+        <canvas id="map"></canvas>
+        <div id="toolbar">
+          <input id="search" type="search" placeholder="Buscar planeta" autocomplete="off" list="planetList">
+          <datalist id="planetList"></datalist>
+          <button id="zoomIn" title="Aproximar">+</button>
+          <button id="zoomOut" title="Afastar">−</button>
+          <button id="zoomReset" title="Centralizar">⌂</button>
+          <label class="tog"><input type="checkbox" id="optLines" checked> Rotas</label>
+          <label class="tog"><input type="checkbox" id="optNames"> Todos os nomes</label>
+        </div>
+        <div id="tip" hidden></div>
+        <div id="banner" hidden></div>
+        <div id="toasts"></div>
+        <aside id="detail" hidden>
+          <button id="closeDetail" class="x" title="Fechar">×</button>
+          <div id="detailBody"></div>
+        </aside>
+      </div>
+    </section>
+    <section class="panel chartPanel">
+      <h2 class="ph">Helldivers por inimigo <span class="muted" id="chartRange"></span><span class="impact">Multiplicador de impacto <b id="impact">—</b></span></h2>
+      <div class="pb chartBody"><svg id="chart" role="img" aria-label="Helldivers por inimigo ao longo do tempo"></svg></div>
+    </section>
+  </main>
+
+  <aside id="right" class="col">
+    <section id="moCard" class="panel mo" hidden>
+      <h2 class="ph"><span id="moTitle">Ordem Principal</span><span id="moTimer" class="timer"></span></h2>
+      <div class="pb">
+        <p id="moBrief" class="brief"></p>
+        <ol id="moTasks" class="tasks"></ol>
+        <div id="moReward" class="reward"></div>
+      </div>
+    </section>
     <section id="gEvents"></section>
-
-    <section class="card">
-      <div class="cardhead">
-        <h2>Frentes ativas <span id="frontCount" class="muted"></span></h2>
+    <section class="panel">
+      <h2 class="ph">Frentes ativas <span id="frontCount" class="muted"></span></h2>
+      <div class="pb">
         <div id="frontFilter" class="chips" role="tablist"></div>
+        <ul id="fronts" class="fronts"></ul>
       </div>
-      <ul id="fronts" class="fronts"></ul>
     </section>
-
-    <section class="card">
-      <div class="cardhead"><h2>Despachos</h2></div>
-      <ul id="news" class="news"></ul>
+    <section class="panel">
+      <h2 class="ph">Despachos</h2>
+      <div class="pb"><ul id="news" class="news"></ul></div>
     </section>
-
-    <section class="card">
-      <div class="cardhead"><h2>Estatísticas da guerra</h2></div>
-      <dl id="stats" class="stats"></dl>
-    </section>
-
     <footer class="foot">
       <span id="source">Fonte: —</span>
       <span id="updated"></span>
@@ -57,27 +98,6 @@
       <button id="chk" hidden>Verificar atualizações</button>
     </footer>
   </aside>
-
-  <main id="mapWrap">
-    <canvas id="map"></canvas>
-    <div id="toolbar">
-      <input id="search" type="search" placeholder="Buscar planeta" autocomplete="off" list="planetList">
-      <datalist id="planetList"></datalist>
-      <button id="zoomIn" title="Aproximar">+</button>
-      <button id="zoomOut" title="Afastar">−</button>
-      <button id="zoomReset" title="Centralizar">⌂</button>
-      <label class="tog"><input type="checkbox" id="optLines" checked> Rotas</label>
-      <label class="tog"><input type="checkbox" id="optNames"> Todos os nomes</label>
-    </div>
-    <div id="tip" hidden></div>
-    <div id="banner" hidden></div>
-    <div id="toasts"></div>
-
-    <aside id="detail" hidden>
-      <button id="closeDetail" class="x" title="Fechar">×</button>
-      <div id="detailBody"></div>
-    </aside>
-  </main>
 </div>
 <script src="planets.js"></script>
 <script src="app.js"></script>
