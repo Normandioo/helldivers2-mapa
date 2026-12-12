@@ -21,6 +21,24 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const richText = (s) => esc(s).replace(/&lt;i=\d+&gt;(.*?)&lt;\/i&gt;/g, '<b>$1</b>');
 const faction = (id) => FACTIONS[id] || { name: 'Desconhecido', short: '?', color: '#8592a6' };
 const ENV_PT = { acid_storms: 'Tempestades ácidas', blizzards: 'Nevascas', extreme_cold: 'Frio extremo', fire_tornadoes: 'Tornados de fogo', intense_heat: 'Calor intenso', ion_storms: 'Tempestades iônicas', meteor_storms: 'Chuva de meteoros', rainstorms: 'Tempestades', sandstorms: 'Tempestades de areia', thick_fog: 'Neblina densa', tremors: 'Tremores', volcanic_activity: 'Atividade vulcânica', normal_temp: 'Temperatura normal' };
+// Subfacções: o jogo marca cada planeta com um efeito ativo (galacticEffectId).
+const SUBF = {};
+for (const [ids, f, name, desc] of [
+  [[1202, 1203], 3, 'Brigada a Jato', 'Robôs com mochilas de salto que caem sobre os Helldivers.'],
+  [[1248, 1249], 3, 'Corpo de Incineração', 'Robôs com lança-chamas e munição incendiária.'],
+  [[1360, 1361], 3, 'Ciborgues', 'Ciborgues lideram os exércitos autômatos neste planeta.'],
+  [[1435, 1436], 3, 'Esquadrão Botnet', 'Caças autônomos e cruzadores de cerco bombardeiam do céu.'],
+  [[1243, 1245], 2, 'Cepa Predadora', 'Terminídeos rápidos que armam emboscadas.'],
+  [[1244, 1386], 2, 'Cepa de Esporos', 'Terminídeos que explodem em nuvens de esporos.'],
+  [[1303, 1310], 2, 'Cepa Ruptura', 'Terminídeos que atacam por baixo da terra.'],
+  [[1430, 1431], 2, 'Cepa Cáustica', 'Terminídeos que expelem fluido corrosivo.'],
+  [[1433, 1434], 2, 'Cepa Nociva', 'Terminídeos com toxinas que incapacitam.'],
+  [[1307, 1308], 2, 'Senhores da Colmeia', 'Senhores da Colmeia foram detectados aqui.'],
+  [[1377, 1378], 4, 'Massas Irracionais', 'Multidões de civis convertidos em Sem-Voto.'],
+  [[1402, 1403], 4, 'Ladrões de Voto', 'Nova leva de servos sem voto, com táticas violentas.'],
+  [[1379, 1380], 4, 'Apropriadores', 'Só tropas dos próprios Iluminados: soldados, drones e máquinas pilotadas.'],
+  [[1413, 1414], 4, 'Frota de Invasão', 'A frota principal dos Iluminados, de Supervisores a civis controlados.'],
+]) for (const id of ids) SUBF[id] = { f, name, desc };
 const pname = (i) => (P[i] ? P[i][0] : 'Planeta ' + i);
 
 /* ================= Estado ================= */
@@ -116,8 +134,12 @@ function build(prev) {
   const regions = new Map();
   for (const r of st.planetRegions || []) { if (!regions.has(r.planetIndex)) regions.set(r.planetIndex, []); regions.get(r.planetIndex).push(r); }
   const regionInfo = new Map((info.planetRegions || []).map((r) => [r.planetIndex + ':' + r.regionIndex, r]));
-  const effects = new Map();
-  for (const e of st.planetActiveEffects || []) effects.set(e.index, (effects.get(e.index) || 0) + 1);
+  const effects = new Map(), subs = new Map();
+  for (const e of st.planetActiveEffects || []) {
+    effects.set(e.index, (effects.get(e.index) || 0) + 1);
+    const sf = SUBF[e.galacticEffectId];
+    if (sf) { const l = subs.get(e.index) || []; if (!l.includes(sf)) l.push(sf); subs.set(e.index, l); }
+  }
   const statusBy = new Map(st.planetStatus.map((p) => [p.index, p]));
   const now = warNow();
   const planets = new Map();
@@ -134,7 +156,7 @@ function build(prev) {
       owner: ps.owner, health: ps.health, maxHealth: pi.maxHealth, players: ps.players, regen: ps.regenPerSecond,
       waypoints: pi.waypoints, campaign: c || null, event: ev || null, kind, enemy, lib,
       regions: (regions.get(pi.index) || []).map((r) => ({ ...r, max: regionInfo.get(pi.index + ':' + r.regionIndex)?.maxHealth || 0 })),
-      effects: effects.get(pi.index) || 0, flash: 0,
+      effects: effects.get(pi.index) || 0, subs: subs.get(pi.index) || [], flash: 0,
     };
     if (lib != null) recordHist(p, now);
     planets.set(pi.index, p);
@@ -289,7 +311,12 @@ function renderHeader() {
   $('factionBar').innerHTML = [1, 2, 3, 4].map((f) => `<div title="${FACTIONS[f].name}: ${byF[f]} planetas" style="width:${(byF[f] / all.length) * 100}%;background:${FACTIONS[f].color}"></div>`).join('');
   $('factionLegend').innerHTML = [1, 2, 3, 4].map((f) => `<span>${fic(f)}${FACTIONS[f].name}<b>${byF[f]} planetas</b></span>`).join('');
   const label = { 2: 'Contra Terminídeos', 3: 'Contra Autômatos', 4: 'Contra Iluminados' };
-  $('factionRows').innerHTML = [2, 3, 4].map((f) => `<div class="frow" style="color:${FACTIONS[f].color}">${fic(f)}<span>${label[f]}</span><b>${fmt.format(plF[f])}</b></div>`).join('');
+  $('factionRows').innerHTML = [2, 3, 4].map((f) => {
+    const cnt = new Map();
+    for (const p of all) for (const sf of p.subs) if (sf.f === f) cnt.set(sf.name, (cnt.get(sf.name) || 0) + 1);
+    const subl = [...cnt].map(([n, c]) => `<span>${esc(n)}${c > 1 ? ` ×${c}` : ''}</span>`).join('');
+    return `<div class="frow" style="color:${FACTIONS[f].color}">${fic(f)}<span>${label[f]}</span><b>${fmt.format(plF[f])}</b>${subl ? `<div class="subl">${subl}</div>` : ''}</div>`;
+  }).join('');
   renderDonut(all, total);
   if (S.status) $('impact').textContent = 'x ' + (S.status.impactMultiplier || 0).toFixed(6).replace('.', ',');
   recordChart(plF);
@@ -401,7 +428,7 @@ function renderFronts() {
     return `<li data-i="${p.i}" class="${S.selected === p.i ? 'sel' : ''}">
       <span class="stripe" style="background:${col}"></span>
       <span class="nm">${fic(p.enemy)}${esc(p.name)} ${tags}</span>
-      <span class="pl">${ic('helmet')}${fmt.format(p.players)}</span>
+      <span class="pl">${ic('helmet')}${fmt.format(p.players)}</span>${p.subs.length ? `<span class="subs">${p.subs.map((sf) => `<span style="color:${FACTIONS[sf.f].color}">${esc(sf.name)}</span>`).join('')}</span>` : ''}
       <span class="meta"><span class="bar"><div style="width:${(p.lib || 0) * 100}%;background:${col}"></div></span><span>${pct(p.lib || 0)}</span><span style="grid-column:1/3">${etaText(p)}</span></span>
     </li>`;
   }).join('') || '<li class="muted" style="display:block">Nenhuma frente para este filtro.</li>';
@@ -476,6 +503,7 @@ function renderDetail() {
       ${evt}
       <div><dt>${ic('spark')}Efeitos ativos</dt><dd>${p.effects}</dd></div>
     </dl>
+    ${p.subs.length ? `<div class="dsec">${fic(p.subs[0].f)}Subfacção</div>${p.subs.map((sf) => `<div class="subd"><b style="color:${FACTIONS[sf.f].color}">${esc(sf.name)}</b><span>${esc(sf.desc)}</span></div>`).join('')}` : ''}
     ${env ? `<div class="dsec">${ic('rain')}Clima</div>${env}` : ''}
     ${regs}${pst}`;
 }
@@ -928,7 +956,7 @@ cv.addEventListener('pointermove', (e) => {
     ${ic('flag')}
     Controle: <span style="color:${ctl.color}">${fic(p.owner)}${esc(ctl.name)}</span><br>
     ${p.lib != null ? `${p.kind === 'defesa' ? 'Defesa' : 'Libertação'}: <b style="display:inline;color:${faction(p.enemy).color}">${pct(p.lib)}</b><br>` : ''}
-    ${ic('helmet')}Helldivers: ${fmt.format(p.players)}`;
+    ${ic('helmet')}Helldivers: ${fmt.format(p.players)}${p.subs.length ? `<br>${fic(p.subs[0].f)}<span style="color:${FACTIONS[p.subs[0].f].color}">${p.subs.map((sf) => esc(sf.name)).join(', ')}</span>` : ''}`;
   tip.hidden = false;
   const tw = tip.offsetWidth, th = tip.offsetHeight;
   tip.style.left = Math.min(sx + 16, W - tw - 8) + 'px'; tip.style.top = Math.min(sy + 16, H - th - 8) + 'px';
