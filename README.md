@@ -26,9 +26,9 @@ node server.js     # depois abra http://localhost:5173
 ## Instalador e atualização automática
 
 - `npm run dist` gera o instalador `Mapa-Guerra-Galactica-Setup-<versão>.exe` na pasta `dist/` (precisa ser rodado no Windows).
-- No GitHub, o workflow `.github/workflows/release.yml` gera o instalador e publica uma Release sempre que uma tag `v*` é enviada (por exemplo `v0.3.0`).
+- No GitHub, o workflow `.github/workflows/release.yml` gera o instalador e publica a Release `v<versão>` sempre que a versão do `package.json` muda na branch `main`.
 - O app instalado procura versões novas nessas Releases ao abrir e a cada 4 horas, baixa em segundo plano e mostra um botão “Reiniciar e atualizar”. Se você só fechar o app, a versão nova é instalada sozinha.
-- Para lançar uma versão: aumente `version` no `package.json`, faça commit e envie a tag `v<versão>`.
+- Para lançar uma versão: aumente `version` no `package.json` e envie o commit para a `main`.
 
 ## De onde vêm os dados
 

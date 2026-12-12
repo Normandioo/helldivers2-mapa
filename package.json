@@ -39,7 +39,8 @@
     "publish": {
       "provider": "github",
       "owner": "Normandioo",
-      "repo": "helldivers2-mapa"
+      "repo": "helldivers2-mapa",
+      "releaseType": "release"
     }
   },
   "author": "Wesley",

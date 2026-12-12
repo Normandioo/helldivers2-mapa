@@ -1,10 +1,11 @@
-# Gera o instalador .exe e publica uma Release quando uma tag v* é enviada.
-# O app instalado lê essas Releases para se atualizar sozinho.
+# Gera o instalador .exe e publica uma Release sempre que a versão do
+# package.json muda na branch main. O app instalado lê essas Releases
+# para se atualizar sozinho.
 name: Gerar instalador
 
 on:
   push:
-    tags: ['v*']
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -15,11 +16,26 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Ver se esta versão já foi publicada
+        id: check
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VER=$(node -p "require('./package.json').version")
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          if gh release view "v$VER" >/dev/null 2>&1; then
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+            echo "A versão v$VER já existe, nada a fazer."
+          fi
       - uses: actions/setup-node@v4
+        if: steps.check.outputs.skip != 'true'
         with:
           node-version: 22
           cache: npm
       - run: npm ci
+        if: steps.check.outputs.skip != 'true'
       - run: npx electron-builder --win nsis --publish always
+        if: steps.check.outputs.skip != 'true'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
