@@ -4,4 +4,5 @@ contextBridge.exposeInMainWorld('hd', {
   version: () => ipcRenderer.invoke('hd:version'),
   onUpdate: (cb) => ipcRenderer.on('hd:update', (_e, info) => cb(info)),
   installUpdate: () => ipcRenderer.invoke('hd:install'),
+  checkUpdate: () => ipcRenderer.invoke('hd:check'),
 });

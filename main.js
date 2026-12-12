@@ -52,11 +52,14 @@ function setupUpdates() {
   autoUpdater.on('update-available', (i) => send('baixando', { version: i.version }));
   autoUpdater.on('download-progress', (p) => send('baixando', { percent: Math.round(p.percent) }));
   autoUpdater.on('update-downloaded', (i) => send('pronta', { version: i.version }));
-  autoUpdater.on('error', () => send('erro'));
+  autoUpdater.on('update-not-available', () => send('atual'));
+  autoUpdater.on('checking-for-update', () => send('verificando'));
+  autoUpdater.on('error', (e) => send('erro', { message: String(e?.message || e).slice(0, 120) }));
   ipcMain.handle('hd:install', () => autoUpdater.quitAndInstall(true, true));
   const check = () => autoUpdater.checkForUpdates().catch(() => {});
+  ipcMain.handle('hd:check', () => check());
   setTimeout(check, 5000);
-  setInterval(check, 4 * 60 * 60 * 1000);
+  setInterval(check, 30 * 60 * 1000);
 }
 
 app.whenReady().then(() => {

@@ -789,9 +789,15 @@ if (window.hd?.version) window.hd.version().then((v) => { $('ver').textContent =
 if (window.hd?.onUpdate) window.hd.onUpdate((u) => {
   const b = $('upd');
   if (u.state === 'baixando') { b.hidden = false; b.disabled = true; b.textContent = 'Baixando nova versão' + (u.percent != null ? ` (${u.percent}%)` : u.version ? ' ' + u.version : '') + '…'; }
+  const k = $('chk');
+  if (u.state === 'verificando') k.textContent = 'Verificando…';
+  if (u.state === 'atual') k.textContent = 'Você está na versão mais nova';
+  if (u.state === 'erro') k.textContent = 'Não deu para verificar agora';
+  if (u.state !== 'verificando') setTimeout(() => { k.textContent = 'Verificar atualizações'; }, 6000);
   if (u.state === 'pronta') { b.hidden = false; b.disabled = false; b.textContent = `Versão ${u.version} pronta · Reiniciar e atualizar`; toast('Atualização pronta', `A versão ${u.version} será instalada ao reiniciar.`, null, '#ffe200'); }
 });
 $('upd').addEventListener('click', () => window.hd?.installUpdate?.());
+if (window.hd?.checkUpdate) { $('chk').hidden = false; $('chk').addEventListener('click', () => window.hd.checkUpdate()); }
 
 /* ================= Início ================= */
 async function start() {
