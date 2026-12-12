@@ -1,6 +1,7 @@
 const { app, BrowserWindow, ipcMain, shell } = require('electron');
 const path = require('path');
 const { getWar } = require('./upstream');
+process.env.HD_CACHE_DIR = process.env.HD_CACHE_DIR || app.getPath('userData');
 
 let win;
 function createWindow() {

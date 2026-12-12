@@ -252,3 +252,32 @@ h1 { margin: 0; font-family: var(--stencil) !important; font-size: 34px; line-he
 .subd b { color: inherit; }
 .fronts .subs span, .frow .subl span { display: inline-flex; align-items: center; }
 .frow .subl span::before { content: none; }
+
+/* Histórico */
+body.hist #hudBottom, body.hist #moCard, body.hist .kpis > div:not(:first-child) { display: none !important; }
+.live.hist { color: var(--acc); }
+.live.hist i { background: var(--acc); }
+#histBar { position: absolute; left: 24px; right: 24px; bottom: 18px; z-index: 5; display: flex; gap: 8px; align-items: center; }
+#histBar .track { flex: 1; position: relative; height: 40px; display: flex; align-items: center; padding: 0 12px; background: rgba(6, 9, 14, .88); border: 1px solid rgba(255, 255, 255, .28); }
+#hRange { width: 100%; accent-color: var(--acc); cursor: pointer; }
+#hSrc { position: absolute; right: 10px; top: -18px; font: 500 11px var(--txt); color: var(--mute); text-transform: uppercase; letter-spacing: .05em; }
+#hSpeed, #hDate { font: 600 14px var(--hud); color-scheme: dark; }
+#hSpeed option { background: #0b0e13; }
+.key.play { background: var(--acc); color: #000; border-color: var(--acc); }
+#histStamp { position: absolute; top: 14px; left: 50%; transform: translateX(-50%); z-index: 4; text-align: center; pointer-events: none; text-shadow: 0 2px 8px #000; }
+#histStamp b { display: block; font: 400 44px/1 var(--stencil); color: var(--acc); letter-spacing: .04em; }
+#histStamp span { display: block; margin-top: 4px; font: 600 20px var(--hud); color: #fff; letter-spacing: .08em; }
+#histStamp small { display: flex; justify-content: center; align-items: center; gap: 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-top: 4px; font: 500 14px var(--txt); color: #d5d9de; text-transform: uppercase; letter-spacing: .04em; max-width: 60vw; }
+#histFeed { position: absolute; left: 24px; bottom: 76px; z-index: 4; display: flex; flex-direction: column; gap: 6px; width: min(460px, 40vw); pointer-events: none; }
+.hev { display: flex; align-items: center; gap: 8px; padding: 8px 12px; background: rgba(6, 9, 14, .9); border-left: 4px solid var(--acc); font: 600 16px var(--hud); text-transform: uppercase; letter-spacing: .03em; color: #fff; animation: tin .35s ease; transition: opacity 1.2s; }
+.hev .ic { width: 20px; height: 20px; margin: 0; }
+.hev.old { opacity: .55; }
+body.hist #hudLeft .frows { margin-top: 8px; }
+/* Modo vídeo: só o mapa, a data e as legendas */
+body.video #hudLeft, body.video #hudRight, body.video #hudTop, body.video #hudBottom, body.video #histBar, body.video #drawer, body.video #toasts, body.video #tip { display: none !important; }
+body.video #histFeed { bottom: 32px; }
+#videoHint { position: absolute; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 6; padding: 8px 14px; background: rgba(0, 0, 0, .8); font: 600 14px var(--hud); text-transform: uppercase; letter-spacing: .05em; color: #fff; transition: opacity .8s; }
+#videoHint.out { opacity: 0; }
+body:not(.video) #videoHint { display: none; }
+#histStamp small .ic { margin: 0; color: var(--acc); }
+#histStamp small span { overflow: hidden; text-overflow: ellipsis; }

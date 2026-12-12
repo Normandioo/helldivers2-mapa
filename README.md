@@ -65,3 +65,9 @@ upstream.js    busca na API oficial com reserva na comunitária
 server.js      modo navegador (proxy local, sem dependências)
 renderer/      interface: index.html, style.css, app.js, planets.js
 ```
+
+## Histórico e modo vídeo
+
+- **H** abre o histórico: o mapa volta a qualquer dia desde 08/02/2024. Use a barra embaixo para escolher a data, **espaço** para reproduzir, **←/→** para andar um dia (**Shift** anda uma semana) e escolha a velocidade (1 hora a 1 semana por segundo). Os acontecimentos aparecem como legendas no canto.
+- **V** liga o modo vídeo: esconde os painéis e deixa só o mapa, a data e as legendas, pronto para gravar com o OBS. **V** ou **Esc** sai.
+- Dados do histórico: projeto comunitário [crosswaveomega/helldiversplanettable](https://github.com/crosswaveomega/helldiversplanettable), que registra a API do jogo a cada poucas horas. O app baixa cerca de 7 MB na primeira vez e guarda em cache por 6 horas.

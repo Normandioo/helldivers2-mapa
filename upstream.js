@@ -48,6 +48,7 @@ async function getSubIcons() {
 }
 
 async function getWar(path, lang = 'pt-BR') {
+  if (path === 'hist/all') return { source: 'comunidade', data: await require('./history').getHistory() };
   if (path === 'geo/subicons') return { source: 'comunidade', data: await getSubIcons() };
   if (path === 'geo/sectors') return { source: 'comunidade', data: await tryFetch(SECTORS_URL, { 'User-Agent': 'helldivers-mapa' }, 20000) };
   if (!ALLOWED.some((re) => re.test(path))) throw new Error('Caminho não permitido: ' + path);

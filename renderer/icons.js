@@ -34,6 +34,12 @@ window.IC = {
   ratio: '<path d="M6 18L18 6"/><path d="M4 7h6M7 4v6M14 17h6"/>',
   news: '<path d="M4 5h13v14H6a2 2 0 01-2-2z"/><path d="M17 9h3v8a2 2 0 01-2 2M7 9h7M7 12h7M7 15h4"/>',
   rocket: '<path d="M12 2c3 2 5 6 5 11l-2 3H9l-2-3c0-5 2-9 5-11z"/><circle cx="12" cy="10" r="2"/><path d="M9 16l-2 5M15 16l2 5M12 17v4"/>',
+  play: '<path d="M7 4l13 8-13 8z" fill="currentColor"/>',
+  pause: '<path d="M6 4h4v16H6zM14 4h4v16h-4z" fill="currentColor" stroke="none"/>',
+  history: '<path d="M3 12a9 9 0 103-6.7"/><path d="M3 4v5h5M12 7v5l3 2"/>',
+  video: '<path d="M3 6h13v12H3zM16 10l5-3v10l-5-3"/>',
+  back: '<path d="M11 6l-6 6 6 6M19 6l-6 6 6 6"/>',
+  fwd: '<path d="M13 6l6 6-6 6M5 6l6 6-6 6"/>',
   // Clima
   acid: '<path d="M12 3s-6 7-6 11a6 6 0 0012 0c0-4-6-11-6-11z"/><path d="M9.5 14.5l2 2 3-4"/>',
   snow: '<path d="M12 2v20M3.3 7l17.4 10M3.3 17L20.7 7"/><path d="M9.5 3.5L12 6l2.5-2.5M9.5 20.5L12 18l2.5 2.5"/>',

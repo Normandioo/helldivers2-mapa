@@ -71,6 +71,7 @@ const sic = (sf, cls = '') => sf.key ? `<i class="sic sic-${sf.key} ${cls}" styl
 const pname = (i) => (P[i] ? P[i][0] : 'Planeta ' + i);
 
 /* ================= Estado ================= */
+const HIST = { on: false, data: null, t: 0, idx: -1, playing: false, speed: 86400, status: null, livePending: false };
 const S = {
   warId: null, info: null, status: null, assign: [], news: [], summary: null,
   fetchedAt: 0, source: '', planets: new Map(), fronts: [], moPlanets: new Set(),
@@ -204,6 +205,7 @@ function build(prev) {
   }
   // Mantém o brilho de mudança em andamento
   for (const [i, p] of planets) { const old = S.planets.get(i); if (old && old.flash && !p.flash) p.flash = old.flash; }
+  if (HIST.on) { HIST.livePending = true; return; }
   S.planets = planets;
   S.fronts = [...planets.values()].filter((p) => p.campaign);
   buildSectors(); sectorStates();
@@ -374,6 +376,7 @@ for (const id of ['donut', 'donutLegend']) $(id).addEventListener('click', (e) =
 const CHART_KEY = 'hd-chart-v1';
 S.chart = loadJSON(CHART_KEY, []);
 function recordChart(plF) {
+  if (HIST.on) return;
   const now = Date.now(), last = S.chart[S.chart.length - 1];
   if (last && now - last[0] < 60e3) return;
   S.chart.push([now, plF[2], plF[3], plF[4], +(S.status?.impactMultiplier || 0)]);
@@ -437,6 +440,7 @@ $('frontFilter').addEventListener('click', (e) => {
   renderFronts();
 });
 function etaText(p) {
+  if (HIST.on) return p.kind === 'defesa' ? 'em defesa' : '';
   if (p.rate == null) return '<span class="muted">calculando ritmo…</span>';
   const r = p.rate;
   const rs = `<span class="${r >= 0 ? 'up' : 'down'}">${r >= 0 ? '▲' : '▼'} ${pct(Math.abs(r), 2)}/h</span>`;
@@ -575,7 +579,7 @@ function resize() {
 }
 const mapResize = new ResizeObserver(resize); mapResize.observe(cv);
 // Com a tela larga, o mapa fica entre o HUD da esquerda e a Ordem Principal à direita.
-const wide = () => W > 1100;
+const wide = () => W > 1100 && !document.body.classList.contains("video");
 const CXf = () => (wide() ? (360 + W - 420) / 2 : W / 2);
 const baseScale = () => Math.max(160, wide() ? Math.min(H * 0.42, (W - 780) / 2) : Math.min(W, H) * 0.46);
 const toScreen = (x, y) => [CXf() + (x - view.x) * baseScale() * view.z, H / 2 - (y - view.y) * baseScale() * view.z];
@@ -876,7 +880,7 @@ function draw(t) {
 
   // Ataques
   ctx.lineWidth = Math.max(1.8, Math.min(3, view.z));
-  for (const a of S.status.planetAttacks || []) {
+  for (const a of (HIST.on && HIST.status ? HIST.status : S.status).planetAttacks || []) {
     const s = S.planets.get(a.source), d = S.planets.get(a.target); if (!s || !d) continue;
     const [x1, y1] = toScreen(s.x, s.y), [x2, y2] = toScreen(d.x, d.y);
     ctx.strokeStyle = hexA(faction(s.owner).color, 0.95);
@@ -961,7 +965,7 @@ function draw(t) {
       ctx.strokeStyle = S.selected === p.i ? '#ffe200' : '#fff'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(x, y, r + 20, 0, 7); ctx.stroke();
     }
-    if (active || showAll || S.selected === p.i) labels.push([p, x, y, r]);
+    if ((active && (!HIST.on || p.players >= 300 || (p.lib || 0) > 0.01 || p.event)) || showAll || S.selected === p.i) labels.push([p, x, y, r]);
   }
 
   drawBadges(ps, pr);
@@ -991,7 +995,7 @@ function draw(t) {
   }
 
   // Destróier espacial (DSS)
-  for (const s of S.status.spaceStations || []) {
+  for (const s of (HIST.on && HIST.status ? HIST.status : S.status).spaceStations || []) {
     const p = S.planets.get(s.planetIndex); if (!p) continue;
     const [x, y] = toScreen(p.x, p.y);
     const a = reduce ? 0 : t / 2200, r = pr * 1.2 + 26;
@@ -1149,5 +1153,199 @@ async function start() {
   every(loadSummary, POLL.summary);
   every(async () => { await loadInfo(); }, POLL.info);
 }
+
+/* ================= Histórico da guerra ================= */
+const DAY1 = 1707382800; // 08/02/2024 09:00 (UTC), dia 1 da guerra
+const SUB_EN = { 'THE JET BRIGADE': 1203, 'JET BRIGADE': 1203, 'THE INCINERATION CORPS': 1249, 'CYBORGS': 1361, 'BOTNET SQUADRON': 1436,
+  'PREDATOR STRAIN': 1245, 'SPORE BURST STRAIN': 1386, 'RUPTURE STRAIN': 1310, 'CAUSTIC STRAIN': 1431, 'NOXIOUS STRAIN': 1433, 'HIVE LORDS': 1308,
+  'MINDLESS MASSES': 1378, 'VOTE SNATCHERS': 1403, 'APPROPRIATORS': 1379, 'INVASION FLEET': 1414 };
+const subFromName = (n) => SUBF[SUB_EN[String(n).toUpperCase().replace(/\s*\(ENEMIES\)\s*$/, '')]];
+const histFmt = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short', year: 'numeric' });
+const histTime = new Intl.DateTimeFormat('pt-BR', { hour: '2-digit', minute: '2-digit' });
+
+function lowerIdx(arr, t) { let lo = 0, hi = arr.length - 1, ans = -1; while (lo <= hi) { const m = (lo + hi) >> 1; if (arr[m] <= t) { ans = m; lo = m + 1; } else hi = m - 1; } return ans; }
+
+// Estado de cada planeta é reconstruído aplicando as mudanças registradas até o evento "idx".
+function histReset() {
+  HIST.st = new Map(); HIST.ptr = new Map(); HIST.applied = -1;
+  for (const i of Object.keys(HIST.data.planets)) { HIST.st.set(+i, { maxh: 0 }); HIST.ptr.set(+i, 0); }
+}
+function histApply(idx) {
+  if (idx < HIST.applied) histReset();
+  for (const [i, list] of Object.entries(HIST.data.planets)) {
+    const st = HIST.st.get(+i); let k = HIST.ptr.get(+i);
+    while (k < list.length && list[k].e <= idx) {
+      const e = list[k++];
+      for (const f in e) if (f !== 'e') st[f] = e[f];
+      if (e.h != null && e.h > st.maxh) st.maxh = e.h;
+    }
+    HIST.ptr.set(+i, k);
+  }
+  HIST.applied = idx;
+}
+function histPlanets() {
+  const maxOf = new Map((S.info?.planetInfos || []).map((p) => [p.index, p.maxHealth]));
+  const sectorOf = new Map((S.info?.planetInfos || []).map((p) => [p.index, p.sector]));
+  const planets = new Map(), adj = new Map(), attacks = [], dss = [];
+  for (const [i, st] of HIST.st) {
+    if (st.x === true || st.s === false || st.X == null || Math.hypot(st.X, st.Y) > 1.05) continue;
+    const t = st.t || 16, owner = (t >> 4) & 7, att = (t >> 1) & 7, act = t & 1;
+    const maxh = maxOf.get(i) || Math.max(1e6, st.maxh || 0);
+    let kind = null, enemy = owner, lib = null, event = null, campaign = null;
+    if (att) { kind = 'defesa'; enemy = att; event = { id: 'h' + i, race: att, expireTime: Infinity }; campaign = { id: 'h' + i }; }
+    else if (act && owner !== 1) { kind = 'libertação'; campaign = { id: 'h' + i }; lib = st.h != null ? Math.max(0, Math.min(1, 1 - st.h / maxh)) : null; }
+    const way = (HIST.data.links[String(st.l)] || []).filter((w) => w !== i);
+    const subs = [...new Set((st.u || []).map(subFromName).filter(Boolean))];
+    const p = { i, sector: sectorOf.get(i), x: st.X, y: st.Y, name: pname(i), meta: P[i] || null, owner, health: st.h ?? maxh, maxHealth: maxh,
+      players: typeof st.p === 'number' ? st.p : 0, regen: 0, waypoints: way, campaign, event, kind, enemy, lib, regions: [], effects: 0, subs, flash: 0, rate: null };
+    planets.set(i, p);
+    if (st.d === 'DSS Here') dss.push({ planetIndex: i });
+  }
+  for (const p of planets.values()) for (const w of p.waypoints) { (adj.get(p.i) || adj.set(p.i, new Set()).get(p.i)).add(w); (adj.get(w) || adj.set(w, new Set()).get(w)).add(p.i); }
+  for (const p of planets.values()) if (p.event) for (const w of adj.get(p.i) || []) { const q = planets.get(w); if (q && q.owner === p.enemy) attacks.push({ source: w, target: p.i }); }
+  HIST.status = { planetAttacks: attacks, spaceStations: dss.slice(0, 1) };
+  return planets;
+}
+
+const EVT = {
+  'planet won': (P_, F) => ['flag', 1, `${P_} libertado`],
+  'defense won': (P_, F) => ['shield', 1, `${P_} defendido`],
+  'defense lost': (P_, F) => ['warn', F, `${P_} caiu para os ${faction(F).name}`],
+  'invasion won': (P_, F) => ['shield', 1, `Invasão repelida em ${P_}`],
+  'invasion lost': (P_, F) => ['warn', F, `${P_} foi invadido pelos ${faction(F).name}`],
+  'invasion start': (P_, F) => ['attack', F, `${faction(F).name} invadem ${P_}`],
+  'planet flip': (P_, F) => ['warn', F, `${P_} passou para os ${faction(F).name}`],
+  'campaign_start': (P_, F) => ['attack', 1, `Ofensiva começa em ${P_}`],
+  'defense start': (P_, F) => ['shield', F, `${faction(F).name} atacam ${P_}`],
+  'Major Order Start': (P_, F, txt) => ['target', 0, 'Nova Ordem Principal: ' + ((txt.split('|')[1] || '').replace(/is issued/i, '').replace(/^\s*[A-Z]\d+-\d+-\d+\s*/, '').trim() || '—')],
+  'Major Order Won': () => ['medal', 0, 'Ordem Principal cumprida'],
+  'Major Order Lost': () => ['warn', 0, 'Ordem Principal fracassou'],
+  'dss_move': (P_) => ['rocket', 0, `DSS segue para ${P_}`],
+  'full_occ': (P_, F, txt) => ['sector', F, `Setor ${(txt.match(/([^\s↳][^]*?) sector/) || [])[1] || ''} todo sob ${F === 1 ? 'a Superterra' : 'os ' + faction(F).name}`],
+};
+function histCaption(l) {
+  const [type, F, pl, txt] = l; const fn = EVT[type]; if (!fn) return null;
+  const P_ = pl.map((i) => pname(i)).join(' e ');
+  const [icon, f, text] = fn(P_, F, txt || '');
+  return { icon, f, text };
+}
+function histFeed(list, reset) {
+  const box = $('histFeed');
+  if (reset) box.innerHTML = '';
+  for (const c of list) {
+    const el = document.createElement('div');
+    el.className = 'hev';
+    const col = c.f ? faction(c.f).color : 'var(--acc)';
+    el.style.borderLeftColor = col;
+    el.innerHTML = `${c.f > 1 ? fic(c.f) : ic(c.icon)}<span>${esc(c.text)}</span>`;
+    box.prepend(el);
+    setTimeout(() => el.classList.add('old'), 5000);
+  }
+  while (box.children.length > 6) box.lastChild.remove();
+}
+function moTitles(mo) { return [...String(mo || '').matchAll(/[A-Z]\d+-\d+-\d+ ([^,]+)/g)].map((m) => m[1].trim().replace(/^MAJOR ORDER\s*-\s*/i, '')).filter((v, k, a) => v && a.indexOf(v) === k); }
+
+let histUiAt = 0;
+function histSeek(t, jumped) {
+  const D = HIST.data; if (!D) return;
+  const last = D.ts[D.ts.length - 1];
+  HIST.t = Math.max(D.ts[0], Math.min(Math.max(last, Date.now() / 1000), t));
+  const idx = lowerIdx(D.ts, HIST.t);
+  if (idx !== HIST.idx) {
+    const from = HIST.idx;
+    histApply(idx);
+    // legendas dos acontecimentos
+    const caps = [];
+    const lo = jumped || from < 0 || idx < from ? idx - 1 : from;
+    for (const ev of D.events) if (ev[0] > lo && ev[0] <= idx) for (const l of ev[3]) { const c = histCaption(l); if (c) caps.push(c); }
+    histFeed(caps.slice(-6), jumped || idx < from);
+    HIST.idx = idx;
+    S.planets = histPlanets();
+    S.fronts = [...S.planets.values()].filter((p) => p.campaign);
+    S.moPlanets = new Set();
+    SEC.key = null; buildSectors(); sectorStates();
+    HIST.dirty = true;
+  }
+  // Ordem Principal vigente
+  let mo = null; for (const ev of D.events) { if (ev[0] > idx) break; if (ev[2]) mo = ev[2]; }
+  const day = Math.floor((HIST.t - DAY1) / 86400) + 1;
+  const d = new Date(HIST.t * 1000);
+  $('hsDay').textContent = 'DIA ' + day;
+  $('hsDate').textContent = histFmt.format(d).replace(/ de /g, ' ').replace('.', '').toUpperCase() + ' · ' + histTime.format(d);
+  const mt = moTitles(mo);
+  $('hsMo').innerHTML = mt.length ? ic('target') + `<span>${esc(mt.slice(0, 2).join(' · '))}${mt.length > 2 ? ` +${mt.length - 2}` : ''}</span>` : '';
+  $('hRange').value = HIST.t;
+  if (HIST.dirty && (performance.now() - histUiAt > 300 || !HIST.playing)) {
+    histUiAt = performance.now(); HIST.dirty = false;
+    renderHeader(); renderFronts();
+    if (S.selected != null) renderDetail();
+  }
+}
+
+async function histOpen() {
+  if (HIST.on) return;
+  HIST.on = true; document.body.classList.add('hist');
+  $('histBar').hidden = false; $('histStamp').hidden = false; $('histFeed').hidden = false;
+  $('liveText').textContent = 'Histórico'; $('live').className = 'live hist';
+  if (!HIST.data) {
+    $('hsDay').textContent = 'CARREGANDO HISTÓRICO…'; $('hsDate').textContent = 'Baixando cerca de 7 MB na primeira vez'; $('hsMo').textContent = '';
+    try { HIST.data = await get('hist/all'); }
+    catch (e) { $('hsDay').textContent = 'HISTÓRICO INDISPONÍVEL'; $('hsDate').textContent = e.message; return; }
+    if (!HIST.on) return;
+    const D = HIST.data; $('hRange').min = D.ts[0]; $('hRange').max = Math.max(D.ts[D.ts.length - 1], Date.now() / 1000); $('hRange').step = 60;
+    $('hSrc').textContent = 'Arquivo até ' + histFmt.format(new Date(D.ts[D.ts.length - 1] * 1000));
+  }
+  histReset(); HIST.idx = -1;
+  histSeek(HIST.t || HIST.data.ts[HIST.data.ts.length - 1] - 30 * 86400, true);
+}
+function histClose() {
+  if (!HIST.on) return;
+  HIST.on = false; HIST.playing = false; document.body.classList.remove('hist');
+  $('histBar').hidden = true; $('histStamp').hidden = true; $('histFeed').hidden = true;
+  setPlay(false); setLive(true);
+  if (S.status && S.info) build(S.status);
+  renderMO();
+}
+function setPlay(on) { HIST.playing = on; $('hPlay').innerHTML = ic(on ? 'pause' : 'play'); $('hPlay').title = on ? 'Pausar (espaço)' : 'Reproduzir (espaço)'; }
+let histLast = 0;
+function histLoop(now) {
+  if (HIST.on && HIST.playing && HIST.data) {
+    const dt = Math.min(0.1, (now - histLast) / 1000);
+    const end = Math.max(HIST.data.ts[HIST.data.ts.length - 1], Date.now() / 1000);
+    histSeek(HIST.t + HIST.speed * dt);
+    if (HIST.t >= end) setPlay(false);
+  }
+  histLast = now;
+  requestAnimationFrame(histLoop);
+}
+requestAnimationFrame(histLoop);
+
+$('hPlay').addEventListener('click', () => { if (HIST.data) { if (!HIST.playing && HIST.t >= +$('hRange').max - 60) histSeek(+$('hRange').min, true); setPlay(!HIST.playing); } });
+$('hBack').addEventListener('click', () => histSeek(HIST.t - 86400, true));
+$('hFwd').addEventListener('click', () => histSeek(HIST.t + 86400, true));
+$('hSpeed').addEventListener('change', () => { HIST.speed = +$('hSpeed').value; });
+$('hRange').addEventListener('input', () => histSeek(+$('hRange').value, true));
+$('hDate').addEventListener('change', () => { const v = $('hDate').value; if (v) histSeek(Date.parse(v + 'T12:00:00Z') / 1000, true); $('hDate').blur(); });
+$('hRange').addEventListener('change', () => $('hRange').blur());
+$('hSpeed').addEventListener('change', () => $('hSpeed').blur());
+$('hExit').addEventListener('click', histClose);
+$('histOpen').addEventListener('click', () => (HIST.on ? histClose() : histOpen()));
+$('hVideo').addEventListener('click', () => toggleVideo());
+function toggleVideo(force) {
+  const on = force ?? !document.body.classList.contains('video');
+  document.body.classList.toggle('video', on);
+  if (on) { const h = $('videoHint'); h.hidden = false; h.classList.remove('out'); clearTimeout(h._t); h._t = setTimeout(() => h.classList.add('out'), 2500); }
+}
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'h') { HIST.on ? histClose() : histOpen(); }
+  else if (k === 'v') toggleVideo();
+  else if (k === 'escape' && document.body.classList.contains('video')) toggleVideo(false);
+  else if (HIST.on && e.key === ' ') { e.preventDefault(); $('hPlay').click(); }
+  else if (HIST.on && e.key === 'ArrowRight') histSeek(HIST.t + (e.shiftKey ? 7 : 1) * 86400, true);
+  else if (HIST.on && e.key === 'ArrowLeft') histSeek(HIST.t - (e.shiftKey ? 7 : 1) * 86400, true);
+});
+
 start();
 }

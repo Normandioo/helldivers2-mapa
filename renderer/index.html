@@ -14,6 +14,9 @@
     <div id="tip" hidden></div>
     <div id="banner" hidden></div>
     <div id="toasts"></div>
+    <div id="histStamp" hidden><b id="hsDay"></b><span id="hsDate"></span><small id="hsMo"></small></div>
+    <div id="histFeed" hidden></div>
+    <div id="videoHint" hidden>Modo vídeo · aperte V ou Esc para sair</div>
   </div>
 
   <header id="hudLeft">
@@ -79,10 +82,28 @@
     </section>
   </aside>
 
+  <div id="histBar" hidden>
+    <button id="hBack" class="key sq" title="Voltar 1 dia (←)"><i data-ic="back"></i></button>
+    <button id="hPlay" class="key sq play" title="Reproduzir (espaço)"><i data-ic="play"></i></button>
+    <button id="hFwd" class="key sq" title="Avançar 1 dia (→)"><i data-ic="fwd"></i></button>
+    <select id="hSpeed" class="key" title="Velocidade">
+      <option value="3600">1 hora/s</option>
+      <option value="21600">6 horas/s</option>
+      <option value="86400" selected>1 dia/s</option>
+      <option value="259200">3 dias/s</option>
+      <option value="604800">1 semana/s</option>
+    </select>
+    <div class="track"><input id="hRange" type="range"><span id="hSrc"></span></div>
+    <input id="hDate" type="date" class="key" title="Ir para a data">
+    <button id="hVideo" class="key"><kbd>V</kbd><i data-ic="video"></i>Modo vídeo</button>
+    <button id="hExit" class="key"><i data-ic="close"></i>Ao vivo</button>
+  </div>
+
   <nav id="hudBottom">
     <button class="key" data-open="frentes"><kbd>F</kbd><i data-ic="flag"></i>Frentes</button>
     <button class="key" data-open="despachos"><kbd>D</kbd><i data-ic="radio"></i>Despachos <span id="newsCount"></span></button>
     <button class="key" data-open="estatisticas"><kbd>E</kbd><i data-ic="chart"></i>Estatísticas</button>
+    <button class="key" id="histOpen"><kbd>H</kbd><i data-ic="history"></i>Histórico</button>
     <span class="sep"></span>
     <label class="searchBox"><i data-ic="search"></i><input id="search" type="search" placeholder="Buscar" autocomplete="off" list="planetList"></label>
     <datalist id="planetList"></datalist>
