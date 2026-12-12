@@ -933,14 +933,82 @@ function gloomField(ps) {
     // um pouco mais claro na borda da célula
     const fall = 1 - 0.35 * Math.sqrt(best / MAXD);
     const k = (j * N + i) * 4;
-    im.data[k] = 150 + bp.gloom * 8; im.data[k + 1] = 78 + bp.gloom * 4; im.data[k + 2] = 18; im.data[k + 3] = A[bp.gloom] * fall;
+    im.data[k] = 96 + bp.gloom * 8; im.data[k + 1] = 70 + bp.gloom * 4; im.data[k + 2] = 44; im.data[k + 3] = A[bp.gloom] * fall;
   }
   c.putImageData(im, 0, 0);
   return GLOOMF;
 }
+// Ruído fractal que repete nas bordas, para a fumaça do Gloom
+function smokeNoise() {
+  if (FOG.smoke) return FOG.smoke;
+  const N = 256, n = document.createElement('canvas'); n.width = n.height = N;
+  const x = n.getContext('2d'), im = x.createImageData(N, N), acc = new Float32Array(N * N);
+  let tot = 0;
+  for (const [per, amp] of [[4, 1], [8, 0.55], [16, 0.3], [32, 0.16], [64, 0.08]]) {
+    tot += amp;
+    const g = Array.from({ length: per * per }, () => Math.random());
+    const cell = N / per, sm = (u) => u * u * (3 - 2 * u);
+    for (let yy = 0; yy < N; yy++) for (let xx = 0; xx < N; xx++) {
+      const gx = xx / cell, gy = yy / cell, i0 = Math.floor(gx), j0 = Math.floor(gy);
+      const fx = sm(gx - i0), fy = sm(gy - j0), i1 = (i0 + 1) % per, j1 = (j0 + 1) % per;
+      const v = (g[j0 * per + i0] * (1 - fx) + g[j0 * per + i1] * fx) * (1 - fy) + (g[j1 * per + i0] * (1 - fx) + g[j1 * per + i1] * fx) * fy;
+      acc[yy * N + xx] += v * amp;
+    }
+  }
+  for (let k = 0; k < N * N; k++) {
+    const v = acc[k] / tot; // 0..1, concentrado perto de 0.5
+    im.data[k * 4 + 3] = Math.max(0, Math.min(255, (v - 0.26) * 2.8 * 255));
+  }
+  x.putImageData(im, 0, 0); FOG.smoke = n; return n;
+}
+// Gloom: fumaça densa ocre por cima dos planetas afetados, mais grossa conforme o nível
+const GFOG = { cv: document.createElement('canvas') };
+function drawGloom(ps, sc, t) {
+  const gl = ps.filter((p) => p.gloom && (p.x || p.y));
+  if (!gl.length) return;
+  const q = 0.5, fw = Math.ceil(W * q), fh = Math.ceil(H * q);
+  const cv = GFOG.cv; if (cv.width !== fw || cv.height !== fh) { cv.width = fw; cv.height = fh; }
+  const f = cv.getContext('2d');
+  f.setTransform(1, 0, 0, 1, 0, 0); f.globalCompositeOperation = 'source-over'; f.clearRect(0, 0, fw, fh);
+  // base: o território dos planetas com Gloom
+  const G = gloomField(ps), s_ = sc * q;
+  f.setTransform(s_, 0, 0, -s_, q * (CXf() - view.x * sc), q * (H / 2 + view.y * sc));
+  f.imageSmoothingEnabled = true; f.globalAlpha = 1;
+  f.drawImage(G.cv, G.x0, G.x0, G.size, G.size);
+  f.globalAlpha = 1; f.setTransform(1, 0, 0, 1, 0, 0);
+  // rolos de fumaça girando devagar em cima de cada planeta
+  const unit = sc * 0.05 * q;
+  for (const p of gl) {
+    const [sx, sy] = toScreen(p.x, p.y), x = sx * q, y = sy * q, L = p.gloom;
+    for (let k = 0; k < 5; k++) {
+      const a = t / (9000 + k * 2300) * (k % 2 ? -1 : 1) + k * 1.3 + p.i, d = unit * (0.25 + 0.18 * k);
+      const cx = x + Math.cos(a) * d, cy = y + Math.sin(a) * d * 0.8, R = unit * (0.9 + 0.22 * L) * (1 + 0.12 * Math.sin(t / 1700 + k + p.i));
+      const g = f.createRadialGradient(cx, cy, 0, cx, cy, R), al = 0.22 + 0.09 * L;
+      g.addColorStop(0, `rgba(${170 + 12 * L},${120 + 6 * L},62,${al})`); g.addColorStop(1, 'rgba(150,105,55,0)');
+      f.fillStyle = g; f.beginPath(); f.arc(cx, cy, R, 0, 7); f.fill();
+    }
+  }
+  // recorta com ruído fractal em duas escalas, cada uma andando para um lado
+  f.globalCompositeOperation = 'destination-in';
+  const zs = Math.max(0.6, Math.min(2.2, unit / 25));
+  const pat = f.createPattern(smokeNoise(), 'repeat');
+  pat.setTransform(new DOMMatrix().translate((t / 70) % 4096, (-t / 110) % 4096).scale(1.6 * zs));
+  f.fillStyle = pat; f.fillRect(0, 0, fw, fh);
+  f.globalCompositeOperation = 'destination-out';
+  const pat2 = f.createPattern(smokeNoise(), 'repeat');
+  pat2.setTransform(new DOMMatrix().translate((-t / 45) % 4096, (t / 80) % 4096).scale(0.7 * zs).rotate(30));
+  f.globalAlpha = 0.45; f.fillStyle = pat2; f.fillRect(0, 0, fw, fh); f.globalAlpha = 1;
+  f.globalCompositeOperation = 'source-over';
+  ctx.save();
+  ctx.filter = `blur(${Math.max(2, unit * 0.08)}px)`; ctx.drawImage(cv, 0, 0, W, H);
+  // segunda passada mais borrada e clara, dando volume
+  ctx.globalAlpha = 0.5;
+  ctx.filter = `blur(${Math.max(6, unit * 0.3)}px) brightness(1.5) saturate(.7)`; ctx.drawImage(cv, 0, 0, W, H);
+  ctx.restore();
+}
 function drawFog(ps, sc, t) {
-  const gl = ps.filter((p) => p.gloom), vo = ps.filter((p) => p.gate), ex = ps.filter((p) => p.exo && !p.void);
-  if (!gl.length && !vo.length && !ex.length) return;
+  const vo = ps.filter((p) => p.gate), ex = ps.filter((p) => p.exo && !p.void);
+  if (!vo.length && !ex.length) return;
   const q = 0.5, fw = Math.ceil(W * q), fh = Math.ceil(H * q);
   const cv = FOG.cv; if (cv.width !== fw || cv.height !== fh) { cv.width = fw; cv.height = fh; }
   const f = cv.getContext('2d');
@@ -956,41 +1024,6 @@ function drawFog(ps, sc, t) {
     f.globalCompositeOperation = 'source-over';
     ctx.save(); ctx.filter = `blur(${Math.max(4, unit * 0.35)}px)`; ctx.drawImage(cv, 0, 0, W, H); ctx.filter = 'none'; ctx.restore();
   };
-  if (gl.length) {
-    // área do Gloom: a célula de cada planeta afetado, mais densa conforme o nível, com bordas esfumaçadas
-    const G = gloomField(ps);
-    f.setTransform(1, 0, 0, 1, 0, 0); f.globalCompositeOperation = 'source-over'; f.clearRect(0, 0, fw, fh);
-    const s_ = sc * q;
-    f.setTransform(s_, 0, 0, -s_, q * (CXf() - view.x * sc), q * (H / 2 + view.y * sc));
-    f.imageSmoothingEnabled = true;
-    f.drawImage(G.cv, G.x0, G.x0, G.size, G.size);
-    f.setTransform(1, 0, 0, 1, 0, 0);
-    // duas camadas de fumaça em direções diferentes
-    f.globalCompositeOperation = 'destination-out';
-    for (const [dx, dy, sc2, al] of [[90, 140, 3.4, 0.5], [-160, 70, 6, 0.35]]) {
-      const pat = f.createPattern(fogNoise(), 'repeat');
-      pat.setTransform(new DOMMatrix().translate((t / dx) % 1024, (t / dy) % 1024).scale(sc2));
-      f.globalAlpha = al; f.fillStyle = pat; f.fillRect(0, 0, fw, fh);
-    }
-    f.globalAlpha = 1; f.globalCompositeOperation = 'source-over';
-    ctx.save(); ctx.filter = `blur(${Math.max(3, unit * 0.22)}px)`; ctx.drawImage(cv, 0, 0, W, H); ctx.filter = 'none'; ctx.restore();
-    // borda da parede de Gloom e esporos flutuando
-    const GR = regionOf(ps, GLOOMR, (p) => p.gloom > 0, 0.15);
-    if (GR.path) {
-      ctx.save();
-      ctx.setTransform(DPR * sc, 0, 0, -DPR * sc, DPR * (CXf() - view.x * sc), DPR * (H / 2 + view.y * sc));
-      ctx.lineJoin = 'round'; ctx.shadowColor = '#ff9a2a'; ctx.shadowBlur = 10;
-      ctx.strokeStyle = 'rgba(255,160,60,.85)'; ctx.lineWidth = 2 / sc; ctx.setLineDash([6 / sc, 4 / sc]); ctx.lineDashOffset = (t / 4000) % 1;
-      ctx.stroke(GR.path); ctx.setLineDash([]); ctx.shadowBlur = 0;
-      ctx.clip(GR.path, 'evenodd');
-      for (const [x, y, k] of GR.stars) {
-        const dx = Math.sin(t / 3000 + k * 40) * 0.006, dy = ((t / 60000 + k) % 1) * 0.02;
-        ctx.globalAlpha = 0.35 + 0.4 * Math.abs(Math.sin(t / 900 + k * 30));
-        ctx.fillStyle = '#ffc46b'; const s2 = (k > 0.85 ? 2.4 : 1.5) / sc; ctx.fillRect(x + dx, y + dy, s2, s2);
-      }
-      ctx.restore();
-    }
-  }
   if (ex.length) layer(ex, (x, y, p) => {
     const R = unit * (1.2 + 0.35 * p.exo) * (1 + 0.08 * Math.sin(t / 700 + p.i));
     const a = [0, 0.3, 0.42, 0.55][p.exo];
@@ -1176,6 +1209,7 @@ function draw(t) {
     if ((active && (!HIST.on || p.players >= 300 || (p.lib || 0) > 0.01 || p.event)) || showAll || S.selected === p.i) labels.push([p, x, y, r]);
   }
 
+  drawGloom(ps, sc, t);
   drawBadges(ps, pr);
 
   // Nomes em caixa alta sob o planeta, sem sobreposição
