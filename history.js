@@ -10,11 +10,11 @@ const MAX_AGE = 6 * 3600e3;
 const KEEP_TYPES = new Set([
   'planet won', 'defense won', 'defense lost', 'invasion won', 'invasion lost', 'planet flip',
   'campaign_start', 'defense start', 'invasion start', 'Major Order Start', 'Major Order Won', 'Major Order Lost',
-  'dss_move', 'full_occ', 'Biome Change', 'planet move',
+  'dss_move', 'full_occ', 'Biome Change', 'planet move', 'void_added', 'void_removed', 'light_gloom', 'medium_gloom', 'heavy_gloom', 'gloom_border', 'no_gloom',
 ]);
 
 let mem = null;
-const cacheFile = () => path.join(process.env.HD_CACHE_DIR || os.tmpdir(), 'hd-historico-v1.json');
+const cacheFile = () => path.join(process.env.HD_CACHE_DIR || os.tmpdir(), 'hd-historico-v2.json');
 
 async function fetchBuf(name) {
   if (process.env.HD_HIST_DIR) return fs.readFileSync(path.join(process.env.HD_HIST_DIR, name));
@@ -30,7 +30,7 @@ async function fetchBuf(name) {
 }
 
 // Mantém só o que o mapa usa, em listas curtas: [eind, campo, valor, campo, valor, ...]
-const FIELDS = { t: 't', hp: 'h', pl: 'p', link2: 'l', dss: 'd', show: 's', hidden: 'x' };
+const FIELDS = { t: 't', hp: 'h', pl: 'p', link2: 'l', dss: 'd', show: 's', hidden: 'x', gls: 'g', exo: 'o' };
 function compact(hist, gst) {
   const planets = {};
   for (const [idx, list] of Object.entries(gst.gstate)) {

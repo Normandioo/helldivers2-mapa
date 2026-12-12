@@ -281,3 +281,9 @@ body.video #histFeed { bottom: 32px; }
 body:not(.video) #videoHint { display: none; }
 #histStamp small .ic { margin: 0; color: var(--acc); }
 #histStamp small span { overflow: hidden; text-overflow: ellipsis; }
+.tag.gloom { background: rgba(214,165,49,.16); color: #f0c860; }
+.tag.gloom .ic { color: #f0c860; }
+.tag.void { background: rgba(140,80,255,.16); color: #c8a6ff; }
+.tag.void .ic { color: #c8a6ff; }
+.tag.exo { background: rgba(90,180,255,.14); color: #9fd6ff; }
+.tag.exo .ic { color: #9fd6ff; }

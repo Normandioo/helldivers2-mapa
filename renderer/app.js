@@ -68,6 +68,9 @@ function subTinted(k, color, src) {
 }
 // Ícone da subfacção; sem ícone próprio, usa o símbolo da facção.
 const sic = (sf, cls = '') => sf.key ? `<i class="sic sic-${sf.key} ${cls}" style="background:${FACTIONS[sf.f].color}" title="${esc(sf.name)}"></i>` : fic(sf.f, cls);
+// Gloom (nuvem de esporos dos Terminídeos) e Void: efeitos ativos no planeta. Nível do Gloom: 1 borda, 2 leve, 3 médio, 4 denso.
+const GLOOM_FX = { 1193: 1, 1186: 2, 1187: 3, 1188: 4 };
+const GLOOM_NAME = ['', 'Borda do Gloom', 'Gloom leve', 'Gloom', 'Gloom denso'];
 const pname = (i) => (P[i] ? P[i][0] : 'Planeta ' + i);
 
 /* ================= Estado ================= */
@@ -164,9 +167,14 @@ function build(prev) {
   const regions = new Map();
   for (const r of st.planetRegions || []) { if (!regions.has(r.planetIndex)) regions.set(r.planetIndex, []); regions.get(r.planetIndex).push(r); }
   const regionInfo = new Map((info.planetRegions || []).map((r) => [r.planetIndex + ':' + r.regionIndex, r]));
-  const effects = new Map(), subs = new Map();
+  const effects = new Map(), subs = new Map(), gloomOf = new Map(), voidOf = new Set(), gateOf = new Set(), exoOf = new Map();
   for (const e of st.planetActiveEffects || []) {
     effects.set(e.index, (effects.get(e.index) || 0) + 1);
+    const gl = GLOOM_FX[e.galacticEffectId];
+    if (gl) gloomOf.set(e.index, Math.max(gloomOf.get(e.index) || 0, gl));
+    if (e.galacticEffectId === 1376 || e.galacticEffectId === 1406) voidOf.add(e.index);
+    if (e.galacticEffectId === 1407) gateOf.add(e.index);
+    if (e.galacticEffectId >= 1373 && e.galacticEffectId <= 1375) exoOf.set(e.index, e.galacticEffectId - 1372);
     const sf = SUBF[e.galacticEffectId];
     if (sf) { const l = subs.get(e.index) || []; if (!l.includes(sf)) l.push(sf); subs.set(e.index, l); }
   }
@@ -186,7 +194,7 @@ function build(prev) {
       owner: ps.owner, health: ps.health, maxHealth: pi.maxHealth, players: ps.players, regen: ps.regenPerSecond,
       waypoints: pi.waypoints, campaign: c || null, event: ev || null, kind, enemy, lib,
       regions: (regions.get(pi.index) || []).map((r) => ({ ...r, max: regionInfo.get(pi.index + ':' + r.regionIndex)?.maxHealth || 0 })),
-      effects: effects.get(pi.index) || 0, subs: subs.get(pi.index) || [], flash: 0,
+      effects: effects.get(pi.index) || 0, subs: subs.get(pi.index) || [], gloom: gloomOf.get(pi.index) || 0, void: voidOf.has(pi.index), gate: gateOf.has(pi.index), exo: exoOf.get(pi.index) || 0, flash: 0,
     };
     if (lib != null) recordHist(p, now);
     planets.set(pi.index, p);
@@ -537,6 +545,7 @@ function renderDetail() {
       <div><dt>${ic('spark')}Efeitos ativos</dt><dd>${p.effects}</dd></div>
     </dl>
     ${p.subs.length ? `<div class="dsec">${fic(p.subs[0].f)}Subfacção</div>${p.subs.map((sf) => `<div class="subd" style="color:${FACTIONS[sf.f].color}">${sic(sf, 'big')}<div><b>${esc(sf.name)}</b><span>${esc(sf.desc)}</span></div></div>`).join('')}` : ''}
+    ${p.gloom || p.void || p.gate || p.exo ? `<div class="dsec">${ic('warn')}Anomalias</div>${p.gloom ? `<span class="tag gloom">${ic('fog')}${GLOOM_NAME[p.gloom]}</span>` : ''}${p.void ? `<span class="tag void">${ic('planet')}Envolvido pelo Void</span>` : ''}${p.gate ? `<span class="tag void">${ic('center')}Portal para o Void</span>` : ''}${p.exo ? `<span class="tag exo">${ic('ion')}Exotempestade classe ${p.exo}</span>` : ''}` : ''}
     ${env ? `<div class="dsec">${ic('rain')}Clima</div>${env}` : ''}
     ${regs}${pst}`;
 }
@@ -817,6 +826,70 @@ function drawBadges(ps, pr) {
     ctx.restore();
   }
 }
+// Nuvem do Gloom (ocre) e névoa do Void (violeta escuro). Desenhadas numa camada à parte,
+// em meia resolução, com desfoque e textura de ruído para parecer fumaça.
+const FOG = { cv: document.createElement('canvas'), noise: null };
+function fogNoise() {
+  if (FOG.noise) return FOG.noise;
+  const n = document.createElement('canvas'); n.width = n.height = 128;
+  const x = n.getContext('2d'), im = x.createImageData(128, 128);
+  // ruído suave: soma de senos com fase aleatória
+  const ph = Array.from({ length: 6 }, () => [Math.random() * 6.28, 1 + Math.floor(Math.random() * 4), 1 + Math.floor(Math.random() * 4)]);
+  for (let yy = 0; yy < 128; yy++) for (let xx = 0; xx < 128; xx++) {
+    let v = 0; for (const [p0, fx, fy] of ph) v += Math.sin((xx * fx + yy * fy) / 128 * 6.283 + p0);
+    const k = (yy * 128 + xx) * 4; im.data[k + 3] = Math.max(0, Math.min(255, 128 + v * 30));
+  }
+  x.putImageData(im, 0, 0); FOG.noise = n; return n;
+}
+function drawFog(ps, sc, t) {
+  const gl = ps.filter((p) => p.gloom), vo = ps.filter((p) => p.void || p.gate), ex = ps.filter((p) => p.exo && !p.void);
+  if (!gl.length && !vo.length && !ex.length) return;
+  const q = 0.5, fw = Math.ceil(W * q), fh = Math.ceil(H * q);
+  const cv = FOG.cv; if (cv.width !== fw || cv.height !== fh) { cv.width = fw; cv.height = fh; }
+  const f = cv.getContext('2d');
+  const unit = sc * 0.05 * q;
+  const layer = (list, paint, grain = 0.55) => {
+    f.setTransform(1, 0, 0, 1, 0, 0); f.globalCompositeOperation = 'source-over'; f.clearRect(0, 0, fw, fh);
+    for (const p of list) { const [x, y] = toScreen(p.x, p.y); paint(x * q, y * q, p); }
+    // textura de fumaça que se move devagar
+    f.globalCompositeOperation = 'destination-out';
+    const pat = f.createPattern(fogNoise(), 'repeat');
+    pat.setTransform(new DOMMatrix().translate((t / 90) % 512, (t / 140) % 512).scale(3.2));
+    f.globalAlpha = grain; f.fillStyle = pat; f.fillRect(0, 0, fw, fh); f.globalAlpha = 1;
+    f.globalCompositeOperation = 'source-over';
+    ctx.save(); ctx.filter = `blur(${Math.max(4, unit * 0.35)}px)`; ctx.drawImage(cv, 0, 0, W, H); ctx.filter = 'none'; ctx.restore();
+  };
+  if (gl.length) layer(gl, (x, y, p) => {
+    const R = unit * (1.5 + 0.55 * p.gloom) * (1 + 0.05 * Math.sin(t / 1500 + p.i));
+    const a = [0, 0.32, 0.45, 0.6, 0.78][p.gloom];
+    const g = f.createRadialGradient(x, y, 0, x, y, R);
+    g.addColorStop(0, `rgba(205,140,45,${a})`); g.addColorStop(0.5, `rgba(170,105,35,${a * 0.7})`); g.addColorStop(1, 'rgba(120,70,20,0)');
+    f.fillStyle = g; f.beginPath(); f.arc(x, y, R, 0, 7); f.fill();
+  });
+  if (ex.length) layer(ex, (x, y, p) => {
+    const R = unit * (1.2 + 0.35 * p.exo) * (1 + 0.08 * Math.sin(t / 700 + p.i));
+    const a = [0, 0.3, 0.42, 0.55][p.exo];
+    const g = f.createRadialGradient(x, y, 0, x, y, R);
+    g.addColorStop(0, `rgba(90,200,255,${a})`); g.addColorStop(0.5, `rgba(110,80,255,${a * 0.7})`); g.addColorStop(1, 'rgba(110,80,255,0)');
+    f.fillStyle = g; f.beginPath(); f.arc(x, y, R, 0, 7); f.fill();
+  }, 0.7);
+  if (vo.length) layer(vo, (x, y, p) => {
+    const R = unit * (p.void ? 2.6 : 1.4);
+    const g = f.createRadialGradient(x, y, 0, x, y, R);
+    g.addColorStop(0, 'rgba(0,0,0,.97)'); g.addColorStop(0.45, 'rgba(30,5,70,.92)'); g.addColorStop(0.75, 'rgba(130,60,255,.6)'); g.addColorStop(1, 'rgba(130,60,255,0)');
+    f.fillStyle = g; f.beginPath(); f.arc(x, y, R, 0, 7); f.fill();
+  }, 0.25);
+  // anéis do Void e do portal, nítidos por cima
+  ctx.save();
+  for (const p of vo) {
+    const [x, y] = toScreen(p.x, p.y); const rr = sc * 0.05 * (p.gate ? 0.8 : 1.1);
+    ctx.lineWidth = p.gate ? 2.4 : 1.4; ctx.strokeStyle = p.gate ? 'rgba(210,150,255,.95)' : 'rgba(180,120,255,.6)';
+    ctx.setLineDash(p.gate ? [6, 5] : [3, 7]); ctx.lineDashOffset = reduce ? 0 : (t / (p.gate ? 60 : 120)) % 100;
+    ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.stroke();
+    if (p.gate) { ctx.lineDashOffset = -ctx.lineDashOffset; ctx.beginPath(); ctx.arc(x, y, rr * 1.35, 0, 7); ctx.stroke(); }
+  }
+  ctx.setLineDash([]); ctx.restore();
+}
 function draw(t) {
   const k = reduce ? 1 : 0.15;
   view.x += (view.tx - view.x) * k; view.y += (view.ty - view.y) * k; view.z += (view.tz - view.z) * k;
@@ -859,6 +932,7 @@ function draw(t) {
   ctx.lineWidth = 1.2 / sc; ctx.strokeStyle = 'rgba(170,175,185,.6)';
   ctx.beginPath(); ctx.arc(0, 0, SEC.geo ? 1.004 : R1, 0, 7); ctx.stroke();
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  drawFog(ps, sc, t);
   drawEmblems(ps, sc);
 
   // Rotas de suprimento: brilho na cor do dono quando os dois lados são da mesma facção
@@ -1038,7 +1112,7 @@ cv.addEventListener('pointermove', (e) => {
     ${ic('flag')}
     Controle: <span style="color:${ctl.color}">${fic(p.owner)}${esc(ctl.name)}</span><br>
     ${p.lib != null ? `${p.kind === 'defesa' ? 'Defesa' : 'Libertação'}: <b style="display:inline;color:${faction(p.enemy).color}">${pct(p.lib)}</b><br>` : ''}
-    ${ic('helmet')}Helldivers: ${fmt.format(p.players)}${p.subs.length ? `<br>${sic(p.subs[0])}<span style="color:${FACTIONS[p.subs[0].f].color}">${p.subs.map((sf) => esc(sf.name)).join(', ')}</span>` : ''}`;
+    ${ic('helmet')}Helldivers: ${fmt.format(p.players)}${p.gloom ? `<br><span style="color:#d6a531">${GLOOM_NAME[p.gloom]}</span>` : ''}${p.void ? '<br><span style="color:#b07dff">Envolvido pelo Void</span>' : ''}${p.gate ? '<br><span style="color:#b07dff">Portal para o Void</span>' : ''}${p.exo ? `<br><span style="color:#7cc8ff">Exotempestade classe ${p.exo}</span>` : ''}${p.subs.length ? `<br>${sic(p.subs[0])}<span style="color:${FACTIONS[p.subs[0].f].color}">${p.subs.map((sf) => esc(sf.name)).join(', ')}</span>` : ''}`;
   tip.hidden = false;
   const tw = tip.offsetWidth, th = tip.offsetHeight;
   tip.style.left = Math.min(sx + 16, W - tw - 8) + 'px'; tip.style.top = Math.min(sy + 16, H - th - 8) + 'px';
@@ -1198,8 +1272,10 @@ function histPlanets() {
     else if (act && owner !== 1) { kind = 'libertação'; campaign = { id: 'h' + i }; lib = st.h != null ? Math.max(0, Math.min(1, 1 - st.h / maxh)) : null; }
     const way = (HIST.data.links[String(st.l)] || []).filter((w) => w !== i);
     const subs = [...new Set((st.u || []).map(subFromName).filter(Boolean))];
+    const un = (st.u || []).map((n) => String(n).toUpperCase());
     const p = { i, sector: sectorOf.get(i), x: st.X, y: st.Y, name: pname(i), meta: P[i] || null, owner, health: st.h ?? maxh, maxHealth: maxh,
-      players: typeof st.p === 'number' ? st.p : 0, regen: 0, waypoints: way, campaign, event, kind, enemy, lib, regions: [], effects: 0, subs, flash: 0, rate: null };
+      players: typeof st.p === 'number' ? st.p : 0, regen: 0, waypoints: way, campaign, event, kind, enemy, lib, regions: [], effects: 0, subs, flash: 0, rate: null,
+      gloom: +st.g || 0, void: +st.o === 4 || un.includes('THE VOID') || un.includes('SIDEBOARD VOID'), gate: un.includes('VOID GATEWAY'), exo: +st.o > 0 && +st.o < 4 ? +st.o : 0 };
     planets.set(i, p);
     if (st.d === 'DSS Here') dss.push({ planetIndex: i });
   }
@@ -1223,6 +1299,14 @@ const EVT = {
   'Major Order Won': () => ['medal', 0, 'Ordem Principal cumprida'],
   'Major Order Lost': () => ['warn', 0, 'Ordem Principal fracassou'],
   'dss_move': (P_) => ['rocket', 0, `DSS segue para ${P_}`],
+  'void_added': (P_) => ['warn', 4, `O Void envolve ${P_}`],
+  'void_removed': (P_) => ['planet', 0, `O Void deixa ${P_}`],
+  'gloom_border': (P_) => ['warn', 2, `${P_} na borda do Gloom`],
+  'light_gloom': (P_) => ['warn', 2, `Gloom leve chega a ${P_}`],
+  'medium_gloom': (P_) => ['warn', 2, `Gloom cobre ${P_}`],
+  'heavy_gloom': (P_) => ['warn', 2, `Gloom denso em ${P_}`],
+  'exo_added': (P_) => ['ion', 4, `Exotempestade sobre ${P_}`],
+  'no_gloom': (P_) => ['planet', 0, `O Gloom deixa ${P_}`],
   'full_occ': (P_, F, txt) => ['sector', F, `Setor ${(txt.match(/([^\s↳][^]*?) sector/) || [])[1] || ''} todo sob ${F === 1 ? 'a Superterra' : 'os ' + faction(F).name}`],
 };
 function histCaption(l) {
