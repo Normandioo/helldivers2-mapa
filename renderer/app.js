@@ -54,11 +54,13 @@ function setSubIcons(map) {
   if (!st) { st = document.createElement('style'); st.id = 'subiconCSS'; document.head.append(st); }
   st.textContent = css;
 }
-function subTinted(k, color) {
+function subTinted(k, color, src) {
   const id = k + color; let c = SUBTINT.get(id);
-  if (!c && SUBICON[k]) {
+  const im = src || SUBICON[k];
+  if (!c && im && im.complete && im.naturalWidth) {
     c = document.createElement('canvas'); c.width = c.height = 96;
-    const x = c.getContext('2d'); x.drawImage(SUBICON[k], 0, 0, 96, 96);
+    const x = c.getContext('2d'); const q = 96 / Math.max(im.naturalWidth, im.naturalHeight), w = im.naturalWidth * q, h = im.naturalHeight * q;
+    x.drawImage(im, (96 - w) / 2, (96 - h) / 2, w, h);
     x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, 96, 96);
     SUBTINT.set(id, c);
   }
@@ -764,6 +766,53 @@ function planetTex(i) {
   }
   return e.ok ? e.im : null;
 }
+// Ícones de traço (icons.js) como imagem para o canvas
+const ICIMG = new Map();
+function icImg(name, color) {
+  const id = name + color; let e = ICIMG.get(id);
+  if (!e) {
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="2.6" stroke-linecap="square">${(window.IC[name] || '').replace(/currentColor/g, color)}</svg>`;
+    e = new Image(); e.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg); ICIMG.set(id, e);
+  }
+  return e.complete && e.naturalWidth ? e : null;
+}
+function hexPath(cx, cy, R) {
+  ctx.beginPath();
+  for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); }
+  ctx.closePath();
+}
+// Marcadores no estilo do mapa do jogo: hexágono da missão em cima, selo redondo da subfacção ao lado
+function drawBadges(ps, pr) {
+  const R = Math.max(9, Math.min(20, pr * 1.15)), near = view.z > 1.4;
+  for (const p of ps) {
+    if (!p.campaign && !p.subs.length) continue;
+    const [x, y] = toScreen(p.x, p.y);
+    if (x < -60 || y < -60 || x > W + 60 || y > H + 60) continue;
+    const r = pr * 1.2;
+    ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 6;
+    if (p.campaign && (near || S.moPlanets.has(p.i) || p.event)) {
+      const mo = S.moPlanets.has(p.i);
+      const hx = x, hy = y - r - R - 7;
+      hexPath(hx, hy, R); ctx.fillStyle = mo ? '#ff9a1f' : '#ffffff'; ctx.fill();
+      ctx.shadowBlur = 0;
+      hexPath(hx, hy, R - 2.2); ctx.lineWidth = 1.2; ctx.strokeStyle = mo ? 'rgba(90,40,0,.6)' : 'rgba(0,0,0,.35)'; ctx.stroke();
+      const im = icImg(p.event || p.kind === 'defesa' ? 'shield' : 'target', '#14161a');
+      if (im) ctx.drawImage(im, hx - R * 0.7, hy - R * 0.7, R * 1.4, R * 1.4);
+    }
+    if (p.subs.length) {
+      const sf = p.subs[0], col = FACTIONS[sf.f].color;
+      const bx = x + r + R + 9, by = y;
+      ctx.shadowBlur = 6;
+      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(bx, by, R, 0, 7); ctx.fill();
+      ctx.shadowBlur = 0;
+      ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.arc(bx, by, R - 2.5, 0, 7); ctx.stroke();
+      ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.arc(bx, by, R - 3.3, 0, 7); ctx.fill();
+      const img = sf.key ? subTinted(sf.key, '#ffffff') : FAC_IMG[sf.f] ? subTinted('fac' + sf.f, '#ffffff', FAC_IMG[sf.f]) : null;
+      if (img) ctx.drawImage(img, bx - R * 0.62, by - R * 0.62, R * 1.24, R * 1.24);
+    }
+    ctx.restore();
+  }
+}
 function draw(t) {
   const k = reduce ? 1 : 0.15;
   view.x += (view.tx - view.x) * k; view.y += (view.ty - view.y) * k; view.z += (view.tz - view.z) * k;
@@ -890,15 +939,6 @@ function draw(t) {
     ctx.lineWidth = Math.max(1.5, r * 0.2);
     ctx.strokeStyle = hexA(col, 0.35); ctx.beginPath(); ctx.arc(x, y, r + ctx.lineWidth, 0, 7); ctx.stroke();
     ctx.strokeStyle = col; ctx.beginPath(); ctx.arc(x, y, r + ctx.lineWidth * 0.4, 0, 7); ctx.stroke();
-    // ícone da subfacção ao lado do planeta
-    if (p.subs.length) {
-      const sf = p.subs[0], sz = Math.max(17, r * 1.3);
-      const img = sf.key ? subTinted(sf.key, FACTIONS[sf.f].color) : FAC_IMG[sf.f];
-      const bx = x + r * 0.75 + 2, by = y - r * 0.75 - sz - 1;
-      ctx.fillStyle = 'rgba(0,0,0,.75)'; ctx.fillRect(bx - 2, by - 2, sz + 4, sz + 4);
-      ctx.strokeStyle = hexA(FACTIONS[sf.f].color, 0.8); ctx.lineWidth = 1; ctx.strokeRect(bx - 2, by - 2, sz + 4, sz + 4);
-      if (img) ctx.drawImage(img, bx, by, sz, sz);
-    }
     // anel de progresso
     if (active && p.lib != null) {
       const rr = r + Math.max(1.5, r * 0.2) + 4;
@@ -924,6 +964,8 @@ function draw(t) {
     if (active || showAll || S.selected === p.i) labels.push([p, x, y, r]);
   }
 
+  drawBadges(ps, pr);
+
   // Nomes em caixa alta sob o planeta, sem sobreposição
   const prio = (p) => (S.selected === p.i ? 1e9 : 0) + (S.moPlanets.has(p.i) ? 1e8 : 0) + (p.campaign ? 1e7 : 0) + p.players;
   labels.sort((a, b) => prio(b[0]) - prio(a[0]));
@@ -933,7 +975,7 @@ function draw(t) {
   for (const [p, x, y, r] of labels) {
     const active = !!p.campaign;
     const sub = active && p.lib != null ? pct(p.lib) + ' · ' + fmtC.format(p.players) + ' HD' : '';
-    ctx.font = `600 ${fs}px 'Chakra Petch', Inter, sans-serif`;
+    ctx.font = `600 ${fs}px 'Chakra Petch', sans-serif`;
     const name = p.name.toUpperCase();
     const w = Math.max(ctx.measureText(name).width, sub ? sub.length * 6 : 0) + 4;
     const ly = y + r + 8 + fs;
@@ -943,7 +985,7 @@ function draw(t) {
     ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.9)'; ctx.strokeText(name, x, ly);
     ctx.fillStyle = '#f2f4f7'; ctx.fillText(name, x, ly);
     if (sub) {
-      ctx.font = `600 ${fs - 1}px Inter, sans-serif`;
+      ctx.font = `600 ${fs - 1}px sans-serif`;
       ctx.strokeText(sub, x, ly + 14); ctx.fillStyle = faction(p.enemy).color; ctx.fillText(sub, x, ly + 14);
     }
   }
@@ -956,7 +998,7 @@ function draw(t) {
     const sx = x + Math.cos(a) * r, sy = y + Math.sin(a) * r;
     ctx.fillStyle = '#ffe200';
     ctx.beginPath(); ctx.moveTo(sx, sy - 6); ctx.lineTo(sx + 5, sy); ctx.lineTo(sx, sy + 6); ctx.lineTo(sx - 5, sy); ctx.fill();
-    if (view.z > 1.4) { ctx.font = '600 10px Inter, sans-serif'; ctx.fillText('DSS', sx, sy - 10); }
+    if (view.z > 1.4) { ctx.font = "600 10px 'Chakra Petch', sans-serif"; ctx.fillText('DSS', sx, sy - 10); }
   }
 
   requestAnimationFrame(draw);
