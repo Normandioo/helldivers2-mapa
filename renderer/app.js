@@ -936,6 +936,9 @@ function gloomField(ps) {
     im.data[k] = 214; im.data[k + 1] = 158; im.data[k + 2] = 28; im.data[k + 3] = A[bp.gloom] * fall;
   }
   c.putImageData(im, 0, 0);
+  // versão borrada, feita uma vez só (filtro por quadro pesa na GPU)
+  const bl = GLOOMF.bl || (GLOOMF.bl = document.createElement('canvas')); bl.width = bl.height = N;
+  const bx = bl.getContext('2d'); bx.clearRect(0, 0, N, N); bx.filter = 'blur(3px)'; bx.drawImage(cv, 0, 0); bx.filter = 'none';
   return GLOOMF;
 }
 // Ruído fractal que repete nas bordas, para a fumaça do Gloom
@@ -963,6 +966,15 @@ function smokeNoise(hard, rgb) {
   }
   x.putImageData(im, 0, 0); FOG[key] = n; return n;
 }
+// Reduz uma camada para 1/k do tamanho: ao ampliar de volta fica desfocada, sem filtro de blur
+const TINY = {};
+function tiny(src, k) {
+  const c = TINY[k] || (TINY[k] = document.createElement('canvas'));
+  const w = Math.max(1, Math.ceil(src.width / k)), h = Math.max(1, Math.ceil(src.height / k));
+  if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+  const x = c.getContext('2d'); x.clearRect(0, 0, w, h); x.imageSmoothingEnabled = true; x.drawImage(src, 0, 0, w, h);
+  return c;
+}
 // Gloom: névoa dourada contínua cobrindo toda a região afetada, com borda esfumaçada
 const GFOG = { cv: document.createElement('canvas') };
 function drawGloom(ps, sc, t) {
@@ -975,9 +987,8 @@ function drawGloom(ps, sc, t) {
   const G = gloomField(ps), s_ = sc * q, unit = sc * 0.05 * q;
   f.setTransform(s_, 0, 0, -s_, q * (CXf() - view.x * sc), q * (H / 2 + view.y * sc));
   f.imageSmoothingEnabled = true;
-  f.filter = `blur(${Math.max(4, unit * 0.55)}px)`;
-  f.drawImage(G.cv, G.x0, G.x0, G.size, G.size);
-  f.filter = 'none'; f.setTransform(1, 0, 0, 1, 0, 0);
+  f.drawImage(G.bl, G.x0, G.x0, G.size, G.size);
+  f.setTransform(1, 0, 0, 1, 0, 0);
   const zs = Math.max(0.6, Math.min(3, unit / 18));
   const pat = (dx, dy, k, rot = 0, rgb) => {
     const p = f.createPattern(smokeNoise(true, rgb), 'repeat');
@@ -991,7 +1002,6 @@ function drawGloom(ps, sc, t) {
   f.globalCompositeOperation = 'source-atop';
   f.globalAlpha = 0.5; f.fillStyle = pat(-130, 190, 0.8, 40, [92, 58, 14]); f.fillRect(0, 0, fw, fh);
   f.globalAlpha = 0.45; f.fillStyle = pat(150, 120, 0.55, 75, [255, 222, 120]); f.fillRect(0, 0, fw, fh);
-  f.filter = 'none';
   // esporos: pontinhos claros subindo devagar, só dentro da nuvem
   if (!GFOG.sp) GFOG.sp = Array.from({ length: 900 }, () => [Math.random(), Math.random(), Math.random()]);
   for (const [u, v, k] of GFOG.sp) {
@@ -1005,8 +1015,9 @@ function drawGloom(ps, sc, t) {
   f.globalAlpha = 1; f.globalCompositeOperation = 'source-over';
   ctx.save();
   // brilho que vaza para fora da borda
-  ctx.filter = `blur(${Math.max(8, unit * 0.8)}px)`; ctx.globalAlpha = 0.45; ctx.drawImage(cv, 0, 0, W, H);
-  ctx.filter = `blur(${Math.max(1, unit * 0.04)}px)`; ctx.globalAlpha = 0.95; ctx.drawImage(cv, 0, 0, W, H);
+  ctx.imageSmoothingEnabled = true;
+  ctx.globalAlpha = 0.45; ctx.drawImage(tiny(cv, 8), 0, 0, W, H);
+  ctx.globalAlpha = 0.95; ctx.drawImage(cv, 0, 0, W, H);
   ctx.restore();
 }
 function drawFog(ps, sc, t) {
@@ -1025,7 +1036,7 @@ function drawFog(ps, sc, t) {
     pat.setTransform(new DOMMatrix().translate((t / 90) % 512, (t / 140) % 512).scale(3.2));
     f.globalAlpha = grain; f.fillStyle = pat; f.fillRect(0, 0, fw, fh); f.globalAlpha = 1;
     f.globalCompositeOperation = 'source-over';
-    ctx.save(); ctx.filter = `blur(${Math.max(4, unit * 0.35)}px)`; ctx.drawImage(cv, 0, 0, W, H); ctx.filter = 'none'; ctx.restore();
+    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(tiny(cv, 3), 0, 0, W, H); ctx.restore();
   };
   if (ex.length) layer(ex, (x, y, p) => {
     const R = unit * (1.2 + 0.35 * p.exo) * (1 + 0.08 * Math.sin(t / 700 + p.i));
@@ -1051,7 +1062,21 @@ function drawFog(ps, sc, t) {
   }
   ctx.setLineDash([]); ctx.restore();
 }
+// Se a GPU perder o canvas, refaz as texturas guardadas quando ele voltar
+cv.addEventListener('contextrestored', () => { GLOOMF.key = null; for (const k of Object.keys(FOG)) if (k.startsWith('smoke') || k === 'noise') FOG[k] = null; SEC.key = null; });
+// Efeitos visuais nunca podem derrubar o mapa: se um deles der erro, ele é desligado
+const FXOFF = {};
+function fx(name, fn) {
+  if (FXOFF[name] > 2) return;
+  ctx.save();
+  try { fn(); } catch (e) { FXOFF[name] = (FXOFF[name] || 0) + 1; console.error('efeito ' + name, e); }
+  ctx.restore();
+}
 function draw(t) {
+  requestAnimationFrame(draw);
+  try { drawFrame(t); } catch (e) { console.error('mapa', e); if (!draw.warned) { draw.warned = 1; try { toast('Erro ao desenhar o mapa', String(e && e.message || e).slice(0, 160), null, '#ff5c5c'); } catch {} } ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+}
+function drawFrame(t) {
   const k = reduce ? 1 : 0.15;
   view.x += (view.tx - view.x) * k; view.y += (view.ty - view.y) * k; view.z += (view.tz - view.z) * k;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
@@ -1064,7 +1089,7 @@ function draw(t) {
     ctx.fillStyle = '#cfd8ff'; ctx.fillRect(sx, sy, s.r, s.r);
   }
   ctx.globalAlpha = 1;
-  if (!S.planets.size) { requestAnimationFrame(draw); return; }
+  if (!S.planets.size) return;
   buildSectors();
   const ps = [...S.planets.values()];
 
@@ -1092,9 +1117,9 @@ function draw(t) {
   }
   ctx.lineWidth = 1.2 / sc; ctx.strokeStyle = 'rgba(170,175,185,.6)';
   ctx.beginPath(); ctx.arc(0, 0, SEC.geo ? 1.004 : R1, 0, 7); ctx.stroke();
-  drawVoid(ps, sc, t);
+  fx('void', () => drawVoid(ps, sc, t));
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  drawFog(ps, sc, t);
+  fx('fog', () => drawFog(ps, sc, t));
   drawEmblems(ps, sc);
 
   // Rotas de suprimento: brilho na cor do dono quando os dois lados são da mesma facção
@@ -1212,7 +1237,7 @@ function draw(t) {
     if ((active && (!HIST.on || p.players >= 300 || (p.lib || 0) > 0.01 || p.event)) || showAll || S.selected === p.i) labels.push([p, x, y, r]);
   }
 
-  drawGloom(ps, sc, t);
+  fx('gloom', () => drawGloom(ps, sc, t));
   drawBadges(ps, pr);
 
   // Nomes em caixa alta sob o planeta, sem sobreposição
@@ -1249,8 +1274,6 @@ function draw(t) {
     ctx.beginPath(); ctx.moveTo(sx, sy - 6); ctx.lineTo(sx + 5, sy); ctx.lineTo(sx, sy + 6); ctx.lineTo(sx - 5, sy); ctx.fill();
     if (view.z > 1.4) { ctx.font = "600 10px 'Chakra Petch', sans-serif"; ctx.fillText('DSS', sx, sy - 10); }
   }
-
-  requestAnimationFrame(draw);
 }
 
 requestAnimationFrame(draw);
