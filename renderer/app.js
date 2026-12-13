@@ -917,14 +917,14 @@ function fogNoise() {
 const GLOOMF = { key: null, cv: document.createElement('canvas'), x0: -1.04, size: 2.08 };
 function gloomField(ps) {
   const gp = ps.filter((p) => p.gloom && (p.x || p.y));
-  const key = gp.map((p) => p.i + ':' + p.gloom + ':' + p.x.toFixed(3)).join('|') + '#' + ps.length + 'v4';
+  const key = gp.map((p) => p.i + ':' + p.gloom + ':' + p.x.toFixed(3)).join('|') + '#' + ps.length + 'v5';
   if (key === GLOOMF.key) return GLOOMF;
   GLOOMF.key = key;
   const N = 200, h = GLOOMF.size / N, x0 = GLOOMF.x0, MAXD = 0.2 * 0.2;
   const cv = GLOOMF.cv; cv.width = cv.height = N;
   const c = cv.getContext('2d'), im = c.createImageData(N, N);
   const pts = ps.filter((p) => p.i !== 0 && (p.x || p.y));
-  const A = [0, 175, 205, 230, 245];
+  const A = [0, 200, 220, 238, 250];
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = x0 + (i + 0.5) * h, y = x0 + (j + 0.5) * h; if (x * x + y * y > 1.1) continue;
     let best = Infinity, bp = null;
@@ -933,7 +933,7 @@ function gloomField(ps) {
     // um pouco mais claro na borda da célula
     const fall = 1;
     const k = (j * N + i) * 4;
-    im.data[k] = 206; im.data[k + 1] = 150; im.data[k + 2] = 22; im.data[k + 3] = A[bp.gloom] * fall;
+    im.data[k] = 214; im.data[k + 1] = 158; im.data[k + 2] = 28; im.data[k + 3] = A[bp.gloom] * fall;
   }
   c.putImageData(im, 0, 0);
   return GLOOMF;
@@ -973,23 +973,25 @@ function drawGloom(ps, sc, t) {
   const G = gloomField(ps), s_ = sc * q, unit = sc * 0.05 * q;
   f.setTransform(s_, 0, 0, -s_, q * (CXf() - view.x * sc), q * (H / 2 + view.y * sc));
   f.imageSmoothingEnabled = true;
-  f.filter = `blur(${Math.max(3, unit * 0.35)}px)`;
+  f.filter = `blur(${Math.max(4, unit * 0.55)}px)`;
   f.drawImage(G.cv, G.x0, G.x0, G.size, G.size);
   f.filter = 'none'; f.setTransform(1, 0, 0, 1, 0, 0);
-  const zs = Math.max(0.5, Math.min(2.5, unit / 22));
-  // borda irregular e falhas suaves que andam devagar
+  const zs = Math.max(0.6, Math.min(3, unit / 18));
+  // borda levemente irregular, que anda devagar
   f.globalCompositeOperation = 'destination-out';
   const p1 = f.createPattern(smokeNoise(), 'repeat');
-  p1.setTransform(new DOMMatrix().translate((t / 120) % 4096, (-t / 170) % 4096).scale(1.4 * zs));
-  f.globalAlpha = 0.22; f.fillStyle = p1; f.fillRect(0, 0, fw, fh);
-  // manchas marrons por dentro, como no jogo
+  p1.setTransform(new DOMMatrix().translate((t / 160) % 4096, (-t / 220) % 4096).scale(1.6 * zs));
+  f.globalAlpha = 0.1; f.fillStyle = p1; f.fillRect(0, 0, fw, fh);
+  // manchas suaves mais escuras por dentro
   f.globalCompositeOperation = 'source-atop';
   const p2 = f.createPattern(smokeNoise(), 'repeat');
-  p2.setTransform(new DOMMatrix().translate((-t / 90) % 4096, (t / 140) % 4096).scale(0.9 * zs).rotate(40));
-  f.globalAlpha = 0.28; f.filter = 'brightness(0.25)'; f.fillStyle = p2; f.fillRect(0, 0, fw, fh);
+  p2.setTransform(new DOMMatrix().translate((-t / 130) % 4096, (t / 190) % 4096).scale(1.2 * zs).rotate(40));
+  f.globalAlpha = 0.2; f.filter = 'brightness(0.5)'; f.fillStyle = p2; f.fillRect(0, 0, fw, fh);
   f.filter = 'none'; f.globalAlpha = 1; f.globalCompositeOperation = 'source-over';
   ctx.save();
-  ctx.filter = `blur(${Math.max(2, unit * 0.12)}px)`; ctx.globalAlpha = 0.95; ctx.drawImage(cv, 0, 0, W, H);
+  // brilho que vaza para fora da borda
+  ctx.filter = `blur(${Math.max(8, unit * 0.9)}px)`; ctx.globalAlpha = 0.55; ctx.drawImage(cv, 0, 0, W, H);
+  ctx.filter = `blur(${Math.max(1.5, unit * 0.08)}px)`; ctx.globalAlpha = 0.72; ctx.drawImage(cv, 0, 0, W, H);
   ctx.restore();
 }
 function drawFog(ps, sc, t) {
