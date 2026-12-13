@@ -188,6 +188,7 @@ function build(prev) {
   const prevOwner = new Map((prev?.planetStatus || []).map((p) => [p.index, p.owner]));
   const prevCamp = new Set((prev?.campaigns || []).map((c) => c.planetIndex));
   const prevEvt = new Set((prev?.planetEvents || []).map((e) => e.id));
+  const prevDef = new Map((prev?.planetEvents || []).map((e) => [e.planetIndex, e.race]));
   const camps = new Map(st.campaigns.map((c) => [c.planetIndex, c]));
   const events = new Map(st.planetEvents.map((e) => [e.planetIndex, e]));
   const regions = new Map();
@@ -230,9 +231,13 @@ function build(prev) {
     if (prev) {
       const was = prevOwner.get(pi.index);
       if (was != null && was !== ps.owner) {
-        p.flash = performance.now();
+        if (!HIST.on) planetFx(pi.index, ps.owner === 1 ? 'won' : 'lost', ps.owner === 1 ? was : ps.owner);
         if (ps.owner === 1) toast('Planeta libertado!', `${p.name} voltou para a Superterra.`, pi.index, FACTIONS[1].color, 1);
         else toast('Planeta perdido', `${p.name} caiu para os ${faction(ps.owner).name}.`, pi.index, faction(ps.owner).color, ps.owner);
+      }
+      if (!ev && prevDef.has(pi.index) && was === 1 && ps.owner === 1) {
+        if (!HIST.on) planetFx(pi.index, 'held', prevDef.get(pi.index));
+        toast('Planeta defendido!', `${p.name} resistiu ao ataque dos ${faction(prevDef.get(pi.index)).name}.`, pi.index, FACTIONS[1].color, 1);
       }
       if (c && !prevCamp.has(pi.index) && was === ps.owner) toast('Nova frente aberta', `${p.name} · ${faction(enemy).name}`, pi.index, faction(enemy).color, enemy);
       if (ev && !prevEvt.has(ev.id)) { p.flash = performance.now(); toast('Defesa urgente', `${faction(ev.race).name} atacam ${p.name}.`, pi.index, faction(ev.race).color, ev.race); }
@@ -356,7 +361,7 @@ const ICONS = {
 const FAC_URL = 'https://raw.githubusercontent.com/helldivers-2/companion/main/src/img/factions/';
 const FAC_IMG = {};
 for (const [f, n] of [[1, 'humans'], [2, 'terminids'], [3, 'automaton'], [4, 'illuminate']]) {
-  const im = new Image();
+  const im = new Image(); im.crossOrigin = 'anonymous'; // sem isso o canvas não deixa pintar o símbolo de outra cor
   im.onload = () => { FAC_IMG[f] = im; if (FAC_IMG[1] && FAC_IMG[2] && FAC_IMG[3] && FAC_IMG[4]) rerenderIcons(); };
   im.src = FAC_URL + n + '.webp';
 }
@@ -579,7 +584,7 @@ function renderDetail() {
 }
 $('closeDetail').addEventListener('click', () => { S.selected = null; $('detail').hidden = true; renderFronts(); });
 
-const TOAST_IC = { 'Nova Ordem Principal': 'target', 'Novo despacho': 'radio', 'Planeta libertado!': 'flag', 'Planeta perdido': 'warn', 'Nova frente aberta': 'attack', 'Defesa urgente': 'shield', 'Atualização pronta': 'refresh', 'Salto em massa': 'rocket' };
+const TOAST_IC = { 'Nova Ordem Principal': 'target', 'Novo despacho': 'radio', 'Planeta libertado!': 'flag', 'Planeta perdido': 'warn', 'Planeta defendido!': 'shield', 'Nova frente aberta': 'attack', 'Defesa urgente': 'shield', 'Atualização pronta': 'refresh', 'Salto em massa': 'rocket' };
 function toast(title, body, planet, color, fac) {
   const el = document.createElement('div');
   el.className = 'toast';
@@ -906,7 +911,8 @@ function drawBadges(ps, pr, key, t) {
     if (x < -60 || y < -60 || x > W + 60 || y > H + 60) continue;
     const r = pr * 1.2;
     ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 6;
-    if (p.campaign && !p.void && key(p) && (near || S.moPlanets.has(p.i) || p.event)) {
+    const tag = PFX.some((e) => e.i === p.i); // a plaquinha ocupa o lugar do hexágono e dos selos do inimigo
+    if (p.campaign && !p.void && !tag && key(p) && (near || S.moPlanets.has(p.i) || p.event)) {
       const mo = S.moPlanets.has(p.i);
       const hx = x, hy = y - r - R - 7;
       hexPath(hx, hy, R); ctx.fillStyle = mo ? '#ff9a1f' : '#ffffff'; ctx.fill();
@@ -915,7 +921,7 @@ function drawBadges(ps, pr, key, t) {
       const im = icImg(p.event || p.kind === 'defesa' ? 'shield' : 'target', '#14161a');
       if (im) ctx.drawImage(im, hx - R * 0.7, hy - R * 0.7, R * 1.4, R * 1.4);
     }
-    const nb = !p.void && (key(p) || (near && p.campaign)) ? Math.min(3, p.subs.length) : 0;
+    const nb = !p.void && !tag && (key(p) || (near && p.campaign)) ? Math.min(3, p.subs.length) : 0;
     const dist = r + Rs + 5, step = 2 * Math.asin(Math.min(1, Rs * 1.06 / dist)); // lado a lado em volta do planeta, sem cobrir o arco de libertação
     for (let k = 0; k < nb; k++) {
       const sf = p.subs[k], a = (k - (nb - 1) / 2) * step;
@@ -1232,7 +1238,7 @@ function drawFrame(t) {
         ctx.fillStyle = pat; ctx.fill(path);
       }
     }
-    ctx.lineWidth = 1.1 / sc; ctx.strokeStyle = 'rgba(170,175,185,.55)';
+    ctx.lineWidth = 1.1 / sc; ctx.strokeStyle = 'rgba(70,170,215,.6)';
     if (SEC.border) ctx.stroke(SEC.border);
     // divisões dos setores inimigos em destaque, como no mapa do jogo
     ctx.lineWidth = 1.6 / sc;
@@ -1240,7 +1246,7 @@ function drawFrame(t) {
       const st = SEC.state.get(s); if (!st || st.f === 1) continue;
       ctx.strokeStyle = hexA(faction(st.f).color, st.full ? 0.75 : 0.5); ctx.stroke(path);
     }
-    ctx.lineWidth = 1.2 / sc; ctx.strokeStyle = 'rgba(170,175,185,.6)';
+    ctx.lineWidth = 1.2 / sc; ctx.strokeStyle = 'rgba(80,185,230,.65)';
     ctx.beginPath(); ctx.arc(0, 0, SEC.geo ? 1.004 : R1, 0, 7); ctx.stroke();
   });
   fx('void', () => drawVoid(ps, sc, t));
@@ -1360,15 +1366,16 @@ function drawFrame(t) {
       ctx.strokeStyle = S.selected === p.i ? '#ffe200' : '#fff'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(x, y, r + 20, 0, 7); ctx.stroke();
     }
-    if ((active && (!HIST.on || p.players >= 300 || (p.lib || 0) > 0.01 || p.event)) || showAll || S.selected === p.i) labels.push([p, x, y, r]);
+    if ((active && (!HIST.on || p.players >= 300 || (p.lib || 0) > 0.01 || p.event)) || showAll || S.selected === p.i || PFX.some((e) => e.i === p.i)) labels.push([p, x, y, r]);
   }
 
   fx('gloom', () => drawGloom(ps, sc, t));
   const key = keyPlanets(ps);
   const boxes = drawBadges(ps, pr, key, t);
+  fx('planetas', () => drawPlanetFx(t, pr, boxes));
 
   // Nomes em caixa alta sob o planeta, sem sobreposição
-  const prio = (p) => (p.void ? 5e8 : 0) + (S.selected === p.i ? 1e9 : 0) + (S.moPlanets.has(p.i) ? 1e8 : 0) + (p.campaign ? 1e7 : 0) + p.players;
+  const prio = (p) => (p.void ? 5e8 : 0) + (S.selected === p.i ? 1e9 : 0) + (PFX.some((e) => e.i === p.i) ? 2e8 : 0) + (S.moPlanets.has(p.i) ? 1e8 : 0) + (p.campaign ? 1e7 : 0) + p.players;
   labels.sort((a, b) => prio(b[0]) - prio(a[0]));
   ctx.textAlign = 'center';
   const fs = Math.round(Math.max(10, Math.min(14, 9 + view.z)));
@@ -1393,6 +1400,35 @@ function drawFrame(t) {
   fx('selos', () => { for (const c of document.querySelectorAll('.seal canvas')) { const g = c.getContext('2d'); g.clearRect(0, 0, 96, 96); sealAnim(g, c.dataset.anim, 48, 48, 48, t); } });
 }
 
+/* ================= Planeta libertado, perdido ou defendido ================= */
+// Uma plaquinha em cima do planeta diz o que acabou de acontecer com ele.
+const PFX = [];
+const PFX_TXT = { won: 'LIBERTADO', lost: 'PERDIDO', held: 'DEFENDIDO' };
+const PFX_OF = { 'planet won': 'won', 'defense won': 'held', 'invasion won': 'held', 'defense lost': 'lost', 'invasion lost': 'lost', 'planet flip': 'lost' };
+function planetFx(i, kind, f) {
+  const n = PFX.findIndex((e) => e.i === i); if (n >= 0) PFX.splice(n, 1);
+  if (f === 1 && kind === 'lost') kind = 'won';
+  PFX.push({ i, txt: PFX_TXT[kind], col: faction(kind === 'lost' ? f : 1).color, t0: performance.now(), d: HIST.on && HIST.speed > 86400 ? 1800 : 4000 });
+  if (PFX.length > 8) PFX.shift();
+}
+// boxes: áreas ocupadas, para os nomes dos planetas desviarem da plaquinha
+function drawPlanetFx(t, pr, boxes) {
+  for (let n = PFX.length; n--;) if (t - PFX[n].t0 > PFX[n].d) PFX.splice(n, 1);
+  const fs = Math.round(Math.max(11, Math.min(15, 10 + view.z))), used = [];
+  ctx.font = `600 ${fs}px 'Chakra Petch', sans-serif`; ctx.textAlign = 'center';
+  for (const e of PFX) {
+    const p = S.planets.get(e.i); if (!p) continue;
+    const [x, y] = toScreen(p.x, p.y); if (x < -60 || y < -60 || x > W + 60 || y > H + 60) continue;
+    const k = Math.max(0, (t - e.t0) / e.d), w = ctx.measureText(e.txt).width / 2 + 6, h = fs + 6, tip = y - pr * 1.4 - 3;
+    let b = tip - 5; // base da plaquinha; sobe se já houver outra no lugar
+    for (const u of used) if (x - w < u[2] && x + w > u[0] && b - h < u[3] && b > u[1]) b = u[1] - 3;
+    const box = [x - w, b - h, x + w, b]; used.push(box); boxes.push(box);
+    ctx.globalAlpha = Math.max(0, Math.min(1, k / 0.06, (1 - k) / 0.15));
+    ctx.beginPath(); ctx.rect(x - w, b - h, w * 2, h); ctx.moveTo(x - 5, b); ctx.lineTo(x + 5, b); ctx.lineTo(x, tip); ctx.closePath();
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.stroke(); ctx.fillStyle = e.col; ctx.fill();
+    ctx.fillStyle = '#0b0c0f'; ctx.fillText(e.txt, x, b - h / 2 + fs * 0.36);
+  }
+}
 /* ================= Saltos em massa dos Super Destroyers ================= */
 // Cada grupo: sete navios chegam em warp em volta do planeta, em pontos e momentos sorteados, e saem do mesmo jeito.
 // Os tempos são de relógio, não da reprodução, para o salto ficar legível em qualquer velocidade.
@@ -1756,7 +1792,11 @@ function histSeek(t, jumped) {
     HIST.idx = idx;
     const before = S.planets;
     S.planets = histPlanets();
-    if (jumped || idx < from) JUMP.list = []; else detectJumps(before, S.planets);
+    if (jumped || idx < from) { JUMP.list = []; PFX.length = 0; }
+    else {
+      detectJumps(before, S.planets);
+      for (const ev of D.events) if (ev[0] > from && ev[0] <= idx) for (const [type, F, pl] of ev[3]) if (PFX_OF[type]) for (const i of pl) planetFx(i, PFX_OF[type], F || before.get(i)?.enemy);
+    }
     S.fronts = [...S.planets.values()].filter((p) => p.campaign);
     S.moPlanets = new Set();
     SEC.key = null; buildSectors(); sectorStates();
@@ -1796,7 +1836,7 @@ async function histOpen() {
 }
 function histClose() {
   if (!HIST.on) return;
-  HIST.on = false; HIST.playing = false; JUMP.list = []; document.body.classList.remove('hist');
+  HIST.on = false; HIST.playing = false; JUMP.list = []; PFX.length = 0; document.body.classList.remove('hist');
   $('histBar').hidden = true; $('histStamp').hidden = true; $('histFeed').hidden = true;
   setPlay(false); setLive(true);
   if (S.status && S.info) build(S.status);
