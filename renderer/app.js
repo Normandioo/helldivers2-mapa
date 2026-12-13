@@ -586,6 +586,7 @@ $('closeDetail').addEventListener('click', () => { S.selected = null; $('detail'
 
 const TOAST_IC = { 'Nova Ordem Principal': 'target', 'Novo despacho': 'radio', 'Planeta libertado!': 'flag', 'Planeta perdido': 'warn', 'Planeta defendido!': 'shield', 'Nova frente aberta': 'attack', 'Defesa urgente': 'shield', 'Atualização pronta': 'refresh', 'Salto em massa': 'rocket' };
 function toast(title, body, planet, color, fac) {
+  if (title !== 'Atualização pronta') vCap(title, body, color);
   const el = document.createElement('div');
   el.className = 'toast';
   el.style.borderLeftColor = color || 'var(--acc)';
@@ -623,9 +624,12 @@ const mapResize = new ResizeObserver(resize); mapResize.observe(cv);
 // Com a tela larga, o mapa fica entre o HUD da esquerda e a Ordem Principal à direita.
 const wide = () => W > 1100 && !document.body.classList.contains("video");
 const CXf = () => (wide() ? (360 + W - 420) / 2 : W / 2);
-const baseScale = () => Math.max(160, wide() ? Math.min(H * 0.42, (W - 780) / 2) : Math.min(W, H) * 0.46);
-const toScreen = (x, y) => [CXf() + (x - view.x) * baseScale() * view.z, H / 2 - (y - view.y) * baseScale() * view.z];
-const toWorld = (sx, sy) => [(sx - CXf()) / (baseScale() * view.z) + view.x, -(sy - H / 2) / (baseScale() * view.z) + view.y];
+// No vídeo em pé o mapa sobe um pouco: a legenda ocupa a parte de baixo.
+const vert = () => document.body.classList.contains('vert');
+const CY = () => H * (vert() ? 0.41 : 0.5);
+const baseScale = () => (vert() ? W * 0.43 : Math.max(160, wide() ? Math.min(H * 0.42, (W - 780) / 2) : Math.min(W, H) * 0.46));
+const toScreen = (x, y) => [CXf() + (x - view.x) * baseScale() * view.z, CY() - (y - view.y) * baseScale() * view.z];
+const toWorld = (sx, sy) => [(sx - CXf()) / (baseScale() * view.z) + view.x, -(sy - CY()) / (baseScale() * view.z) + view.y];
 
 function focusPlanet(i) {
   const p = S.planets.get(i); if (!p) return;
@@ -1101,7 +1105,7 @@ function drawGloom(ps, sc, t) {
   const f = cv.getContext('2d');
   f.setTransform(1, 0, 0, 1, 0, 0); f.globalCompositeOperation = 'source-over'; f.clearRect(0, 0, fw, fh);
   const G = gloomField(ps), s_ = sc * q, unit = sc * 0.05 * q;
-  f.setTransform(s_, 0, 0, -s_, q * (CXf() - view.x * sc), q * (H / 2 + view.y * sc));
+  f.setTransform(s_, 0, 0, -s_, q * (CXf() - view.x * sc), q * (CY() + view.y * sc));
   f.imageSmoothingEnabled = true;
   f.drawImage(G.bl, G.x0, G.x0, G.size, G.size);
   f.setTransform(1, 0, 0, 1, 0, 0);
@@ -1223,7 +1227,7 @@ function drawFrame(t) {
   const ps = [...S.planets.values()];
 
   // Mundo -> tela (y para cima)
-  const wm = [DPR * sc, 0, 0, -DPR * sc, DPR * (CXf() - view.x * sc), DPR * (H / 2 + view.y * sc)];
+  const wm = [DPR * sc, 0, 0, -DPR * sc, DPR * (CXf() - view.x * sc), DPR * (CY() + view.y * sc)];
   ctx.setTransform(...wm);
   const still = [...wm.map((v) => v.toFixed(2)), cv.width, cv.height].join();
   layer('setores', still, SEC.state, (ctx) => {
@@ -1366,16 +1370,17 @@ function drawFrame(t) {
       ctx.strokeStyle = S.selected === p.i ? '#ffe200' : '#fff'; ctx.lineWidth = 1.5;
       ctx.beginPath(); ctx.arc(x, y, r + 20, 0, 7); ctx.stroke();
     }
-    if ((active && (!HIST.on || p.players >= 300 || (p.lib || 0) > 0.01 || p.event)) || showAll || S.selected === p.i || PFX.some((e) => e.i === p.i)) labels.push([p, x, y, r]);
+    if ((active && (!HIST.on || p.players >= 300 || (p.lib || 0) > 0.01 || p.event)) || showAll || S.selected === p.i || MARKS.has(p.i) || PFX.some((e) => e.i === p.i)) labels.push([p, x, y, r]);
   }
 
   fx('gloom', () => drawGloom(ps, sc, t));
   const key = keyPlanets(ps);
+  fx('alvos', () => drawMarks(t, pr));
   const boxes = drawBadges(ps, pr, key, t);
   fx('planetas', () => drawPlanetFx(t, pr, boxes));
 
   // Nomes em caixa alta sob o planeta, sem sobreposição
-  const prio = (p) => (p.void ? 5e8 : 0) + (S.selected === p.i ? 1e9 : 0) + (PFX.some((e) => e.i === p.i) ? 2e8 : 0) + (S.moPlanets.has(p.i) ? 1e8 : 0) + (p.campaign ? 1e7 : 0) + p.players;
+  const prio = (p) => (p.void ? 5e8 : 0) + (S.selected === p.i ? 1e9 : 0) + (MARKS.has(p.i) ? 3e8 : 0) + (PFX.some((e) => e.i === p.i) ? 2e8 : 0) + (S.moPlanets.has(p.i) ? 1e8 : 0) + (p.campaign ? 1e7 : 0) + p.players;
   labels.sort((a, b) => prio(b[0]) - prio(a[0]));
   ctx.textAlign = 'center';
   const fs = Math.round(Math.max(10, Math.min(14, 9 + view.z)));
@@ -1429,6 +1434,65 @@ function drawPlanetFx(t, pr, boxes) {
     ctx.fillStyle = '#0b0c0f'; ctx.fillText(e.txt, x, b - h / 2 + fs * 0.36);
   }
 }
+/* ================= Som do salto ================= */
+// O estrondo é feito só de ruído (nada de tom eletrônico): sucção, estalo, trovão grave e eco.
+function jumpKit(ac) {
+  const R = ac.sampleRate, buf = (sec, ch = 1) => ac.createBuffer(ch, Math.round(R * sec), R);
+  const white = buf(4), brown = buf(4);
+  const w = white.getChannelData(0), b = brown.getChannelData(0);
+  for (let i = 0, v = 0; i < w.length; i++) { w[i] = Math.random() * 2 - 1; v = (v + 0.02 * w[i]) / 1.02; b[i] = v * 3.5; }
+  const ir = buf(1.4, 2); // eco grande, que vai ficando abafado
+  for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0, v = 0; i < d.length; i++) { const t = i / R, k = Math.max(0.02, 0.12 * Math.exp(-t * 3)); v += k * (Math.random() * 2 - 1 - v); d[i] = v * Math.exp(-t * 4.5) * Math.min(1, t / 0.012); } }
+  const out = ac.createDynamicsCompressor(); out.threshold.value = -16; out.ratio.value = 4; out.release.value = 0.4;
+  const verb = ac.createConvolver(); verb.buffer = ir; const wet = ac.createGain(); wet.gain.value = 0.6; verb.connect(wet).connect(out);
+  return { white, brown, out, verb };
+}
+function jumpBoom(ac, kit, at, far, leave) {
+  const bus = ac.createGain(), air = ac.createBiquadFilter(), pan = ac.createStereoPanner(), send = ac.createGain();
+  bus.gain.value = 1 - 0.75 * far; air.type = 'lowpass'; air.frequency.value = 4000 * (1 - far) ** 2 + 600; air.Q.value = 0.3;
+  pan.pan.value = (Math.random() * 2 - 1) * (0.2 + far * 0.7); send.gain.value = 0.15 + far * 0.45;
+  bus.connect(air).connect(pan).connect(kit.out); air.connect(send).connect(kit.verb);
+  const k = 0.8 + Math.random() * 0.4;
+  // ruído filtrado com envelope: pontos [segundos, volume] e [segundos, corte em Hz]
+  const layer = (src, type, vol, cut) => {
+    const s = ac.createBufferSource(), f = ac.createBiquadFilter(), g = ac.createGain(); s.buffer = src; s.playbackRate.value = k; f.type = type; f.Q.value = 0.5;
+    const env = (p, list) => { p.setValueAtTime(list[0][1], at + list[0][0]); for (const [t, v] of list.slice(1)) p.exponentialRampToValueAtTime(v, at + t); };
+    env(g.gain, vol); env(f.frequency, cut); s.connect(f).connect(g).connect(bus);
+    s.start(at + vol[0][0], Math.random() * 2); s.stop(at + vol.at(-1)[0] + 0.05);
+  };
+  const hit = leave ? 0.12 : 0.45; // momento do estalo
+  // tudo em ruído grave: agudo e banda estreita é que soam metálicos
+  if (!leave) layer(kit.brown, 'lowpass', [[0, 0.001], [hit - 0.02, 0.5], [hit, 0.001]], [[0, 150], [hit, 1600]]); // sucção
+  else layer(kit.brown, 'lowpass', [[0, 0.001], [hit, 0.4], [0.9, 0.001]], [[0, 400], [hit, 1500], [0.9, 130]]); // ar se afastando
+  layer(kit.white, 'lowpass', [[hit, 0.001], [hit + 0.012, leave ? 0.2 : 0.45], [hit + 0.3, 0.001]], [[hit, 2600], [hit + 0.3, 180]]); // pancada
+  layer(kit.brown, 'lowpass', [[hit, 0.01], [hit + 0.03, leave ? 0.7 : 1.6], [hit + 0.4, 0.5], [hit + (leave ? 1 : 1.9), 0.001]], [[hit, 700], [hit + 1.6, 70]]); // trovão
+  const o = ac.createOscillator(), g = ac.createGain(); // só o peso, abaixo do ruído
+  o.frequency.setValueAtTime(62 * k, at + hit); o.frequency.exponentialRampToValueAtTime(28, at + hit + 0.5);
+  g.gain.setValueAtTime(0.001, at + hit); g.gain.exponentialRampToValueAtTime(leave ? 0.2 : 0.55, at + hit + 0.02); g.gain.exponentialRampToValueAtTime(0.001, at + hit + 0.7);
+  o.connect(g).connect(bus); o.start(at + hit); o.stop(at + hit + 0.75);
+}
+// Liga e desliga; o contexto de áudio só nasce no primeiro salto com som.
+const SOM = { on: loadJSON('som', true), ac: null, kit: null };
+// lista de [segundos a partir de agora, distância 0..1]
+function jumpSound(list, leave) {
+  if (!SOM.on || document.hidden) return;
+  fx('som', () => {
+    if (!SOM.ac) {
+      SOM.ac = new AudioContext(); SOM.kit = jumpKit(SOM.ac);
+      const vol = SOM.ac.createGain(); vol.gain.value = 0.8; SOM.kit.out.connect(vol).connect(SOM.ac.destination);
+    }
+    SOM.ac.resume(); // no navegador o áudio só sai depois de um clique ou tecla
+    for (const [at, far] of list) jumpBoom(SOM.ac, SOM.kit, SOM.ac.currentTime + at, far, leave);
+  });
+}
+const jumpFar = (k) => (k ? 0.4 + Math.random() * 0.5 : 0); // um navio soa perto, os outros longe
+function paintSom() { $('som').setAttribute('aria-pressed', SOM.on); $('som').innerHTML = `${ic(SOM.on ? 'sound' : 'mute')}Som`; }
+$('som').addEventListener('click', () => {
+  SOM.on = !SOM.on; saveJSON('som', SOM.on); paintSom();
+  if (!SOM.on) SOM.ac?.suspend(); else SOM.ac?.resume();
+});
+paintSom();
+
 /* ================= Saltos em massa dos Super Destroyers ================= */
 // Cada grupo: sete navios chegam em warp em volta do planeta, em pontos e momentos sorteados, e saem do mesmo jeito.
 // Os tempos são de relógio, não da reprodução, para o salto ficar legível em qualquer velocidade.
@@ -1486,7 +1550,10 @@ function detectJumps(before, after) {
     if (same) { same.end = Math.max(same.end, Math.min(now + same.hold, same.t0 + 9000)); started = true; continue; }
     if (!free || JUMP.list.length >= JT.max) continue;
     const hold = !HIST.on || HIST.speed < 86400 ? 4000 : HIST.speed === 86400 ? 2500 : 1500;
-    JUMP.list.push({ to: p.i, ships: jumpSpots(JT.n), t0: now, hold, end: now + JT.spread + hold });
+    const ships = jumpSpots(JT.n);
+    JUMP.list.push({ to: p.i, ships, t0: now, hold, end: now + JT.spread + hold });
+    // o estalo cai 0,45 s depois do início do som; o navio para JT.warp depois de aparecer
+    jumpSound(ships.map((v, k) => [Math.max(0, (v.t * JT.spread + JT.warp) / 1000 - 0.45), jumpFar(k)]), false);
     JUMP.last = now; started = true;
     const txt = `+${fmt.format(gain)} Helldivers para ${p.name.toUpperCase()}`;
     if (HIST.on) histFeed([{ icon: 'rocket', f: 1, text: 'Salto em massa: ' + txt }]);
@@ -1508,6 +1575,7 @@ function drawJumps(t, pr) {
   const im = ships.findLast((v) => v.px >= L * 1.15 * DPR) || ships[0];
   for (const g of JUMP.list) {
     const p = S.planets.get(g.to); if (!p) continue;
+    if (t >= g.end && !g.left) { g.left = true; jumpSound(g.ships.map((v, k) => [v.q * JT.leave / 1000, jumpFar(k)]), true); }
     const [px, py] = toScreen(p.x, p.y);
     ctx.imageSmoothingQuality = 'high';
     for (const v of g.ships) {
@@ -1536,7 +1604,7 @@ function pick(sx, sy) {
   }
   return best;
 }
-cv.addEventListener('pointerdown', (e) => { drag = { x: e.clientX, y: e.clientY, vx: view.tx, vy: view.ty, moved: false }; cv.setPointerCapture(e.pointerId); });
+cv.addEventListener('pointerdown', (e) => { if (e.button) return; drag = { x: e.clientX, y: e.clientY, vx: view.tx, vy: view.ty, moved: false }; cv.setPointerCapture(e.pointerId); });
 cv.addEventListener('pointermove', (e) => {
   const r = cv.getBoundingClientRect(); const sx = e.clientX - r.left, sy = e.clientY - r.top;
   if (drag) {
@@ -1567,6 +1635,24 @@ cv.addEventListener('pointerup', (e) => {
   }
   drag = null;
 });
+// Alvos: botão direito marca ou desmarca um planeta com o círculo amarelo; X apaga todos.
+const MARKS = new Map(); // planeta -> quando foi marcado
+cv.addEventListener('contextmenu', (e) => {
+  e.preventDefault(); drag = null;
+  const r = cv.getBoundingClientRect(); const p = pick(e.clientX - r.left, e.clientY - r.top);
+  if (p && !MARKS.delete(p.i)) MARKS.set(p.i, performance.now());
+});
+function drawMarks(t, pr) {
+  for (const [i, t0] of MARKS) {
+    const p = S.planets.get(i); if (!p) continue;
+    const [x, y] = toScreen(p.x, p.y);
+    const k = reduce ? 1 : Math.min(1, Math.max(0, (t - t0) / 350));
+    const r = Math.max(14, pr * 2.1) * (1 + (1 - k) ** 2 * 1.6) * (reduce ? 1 : 1 + Math.sin(t / 260) * 0.04); // entra fechando
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 7);
+    ctx.lineWidth = 7; ctx.strokeStyle = 'rgba(0,0,0,.8)'; ctx.stroke();
+    ctx.lineWidth = 3.5; ctx.strokeStyle = '#ffe900'; ctx.stroke();
+  }
+}
 cv.addEventListener('pointerleave', () => { S.hover = null; $('tip').hidden = true; });
 cv.addEventListener('wheel', (e) => {
   e.preventDefault();
@@ -1575,7 +1661,7 @@ cv.addEventListener('wheel', (e) => {
   const nz = Math.min(14, Math.max(0.7, view.tz * Math.exp(-e.deltaY * 0.0015)));
   // mantém o ponto sob o cursor parado
   const s = baseScale() * nz;
-  view.tz = view.z = nz; view.tx = view.x = wx - (sx - CXf()) / s; view.ty = view.y = wy + (sy - H / 2) / s;
+  view.tz = view.z = nz; view.tx = view.x = wx - (sx - CXf()) / s; view.ty = view.y = wy + (sy - CY()) / s;
 }, { passive: false });
 cv.addEventListener('dblclick', () => { view.tx = 0; view.ty = 0; view.tz = 1; });
 $('zoomIn').onclick = () => { view.tz = Math.min(14, view.tz * 1.5); };
@@ -1761,7 +1847,8 @@ function histCaption(l) {
 }
 function histFeed(list, reset) {
   const box = $('histFeed');
-  if (reset) box.innerHTML = '';
+  if (reset) { box.innerHTML = ''; vCap(); }
+  if (list.length) { const c = list[list.length - 1]; vCap(c.text, '', c.f ? faction(c.f).color : ''); }
   for (const c of list) {
     const el = document.createElement('div');
     el.className = 'hev';
@@ -1867,16 +1954,35 @@ $('hSpeed').addEventListener('change', () => $('hSpeed').blur());
 $('hExit').addEventListener('click', histClose);
 $('histOpen').addEventListener('click', () => (HIST.on ? histClose() : histOpen()));
 $('hVideo').addEventListener('click', () => toggleVideo());
-function toggleVideo(force) {
-  const on = force ?? !document.body.classList.contains('video');
+$('hVert').addEventListener('click', () => toggleVideo(true, true));
+/* Cabeçalho e legenda do vídeo em pé */
+function vCap(title = '', body = '', color = '') {
+  $('vTitle').textContent = title; $('vSub').textContent = body;
+  $('vFoot').style.setProperty('--cor', color || 'var(--acc)');
+  $('vFoot').classList.toggle('empty', !title);
+}
+function paintVert() {
+  if (!vert()) return;
+  const t = HIST.on && HIST.t ? HIST.t : Date.now() / 1000;
+  $('vDay').textContent = 'DIA ' + (Math.floor((t - DAY1) / 86400) + 1);
+  $('vDate').textContent = histFmt.format(new Date(t * 1000)).replace(/ de /g, ' ').replace('.', '').toUpperCase();
+}
+$('vLegend').innerHTML = Object.values(FACTIONS).map((f) => `<span style="border-color:${f.color}">${f.name}</span>`).join('');
+setInterval(paintVert, 250);
+function toggleVideo(force, tall = false) {
+  // apertar a outra tecla com o vídeo aberto troca o formato em vez de sair
+  const on = force ?? (!document.body.classList.contains('video') || vert() !== tall);
   document.body.classList.toggle('video', on);
+  document.body.classList.toggle('vert', on && tall);
+  paintVert();
   if (on) { const h = $('videoHint'); h.hidden = false; h.classList.remove('out'); clearTimeout(h._t); h._t = setTimeout(() => h.classList.add('out'), 2500); }
 }
 window.addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
   const k = e.key.toLowerCase();
   if (k === 'h') { HIST.on ? histClose() : histOpen(); }
-  else if (k === 'v') toggleVideo();
+  else if (k === 'v') toggleVideo(undefined, e.shiftKey);
+  else if (k === 'x') MARKS.clear();
   else if (k === 'escape' && document.body.classList.contains('video')) toggleVideo(false);
   else if (HIST.on && e.key === ' ') { e.preventDefault(); $('hPlay').click(); }
   else if (HIST.on && e.key === 'ArrowRight') histSeek(HIST.t + (e.shiftKey ? 7 : 1) * 86400, true);

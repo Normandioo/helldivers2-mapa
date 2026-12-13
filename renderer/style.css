@@ -90,6 +90,7 @@ h1 { margin: 0; font-size: 34px; line-height: 1; font-weight: 700; text-transfor
 #newsCount:not(:empty) { background: var(--acc); color: #000; padding: 0 6px; font-size: 14px; }
 .sep { width: 12px; }
 #search { height: 40px; width: 200px; background: rgba(6, 9, 14, .88); border: 1px solid rgba(255, 255, 255, .28); color: #fff; padding: 0 12px; font: 16px var(--txt); }
+#som { height: 34px; }
 #upd { height: 34px; border-color: var(--acc); color: var(--acc); }
 :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
 
@@ -303,9 +304,6 @@ body:not(.video) #videoHint { display: none; }
 /* ===== Visual de briefing da Superterra ===== */
 :root { --line: rgba(255,255,255,.55); --glass: rgba(9,10,11,.985); --tape: repeating-linear-gradient(-45deg, var(--acc) 0 7px, #0b0b0b 7px 14px); --hatch: repeating-linear-gradient(-45deg, #fff 0 2px, transparent 2px 6px); }
 #app { background: radial-gradient(ellipse at 50% 45%, #0a1c30 0%, #040a14 60%, #000 100%); }
-/* faixa de alerta no topo */
-#app::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 7px; background: var(--tape); z-index: 8; pointer-events: none; }
-body.video #app::before { display: none; }
 
 /* título: placa amarela */
 .title { gap: 0; margin-bottom: 14px; background: var(--acc); border: 3px solid #0b0b0b; outline: 2px solid var(--acc); padding: 6px 10px; text-shadow: none; }
@@ -359,3 +357,20 @@ h1 { color: #0b0b0b; font-size: 27px; }
 #tip { border: 1px solid #fff; background: #0b0c0d; }
 #histStamp b { display: inline-block; background: var(--acc); color: #0b0b0b; padding: 2px 16px; text-shadow: none; font-size: 34px; }
 .sh .muted { font-size: 13px; white-space: nowrap; }
+
+/* ===== Vídeo em pé (9:16) ===== */
+#vHead, #vFoot { display: none; }
+body.vert #app { width: min(100vw, calc(100vh * 9 / 16)); margin: 0 auto; container-type: size; }
+body.vert #mapWrap { position: absolute; inset: 0; height: auto; }
+body.vert #histStamp, body.vert #histFeed { display: none; }
+body.vert #vHead { display: block; position: absolute; left: 0; right: 0; top: 0; z-index: 4; pointer-events: none; padding: 3.5cqw 4cqw 3cqw; background: #0b0c0d; border-bottom: 1px solid var(--line); text-transform: uppercase; font-family: var(--hud); }
+#vDay { display: inline-block; background: var(--acc); color: #0b0b0b; padding: 0 2.8cqw; font-size: 6.4cqw; line-height: 1.4; }
+#vDate { float: right; font-size: 4.2cqw; line-height: 9cqw; font-weight: 700; }
+#vLegend { display: grid; grid-template-columns: repeat(4, 1fr); gap: 2cqw; margin-top: 3cqw; }
+#vLegend span { border-left: 1cqw solid; padding-left: 1.6cqw; font-size: 2.7cqw; font-weight: 700; white-space: nowrap; }
+body.vert #vFoot { display: block; position: absolute; left: 0; right: 0; bottom: 0; top: 66%; z-index: 4; pointer-events: none; padding: 5cqw 6cqw 0 9cqw; background: #0b0c0d; text-transform: uppercase; font-family: var(--hud); }
+body.vert #vFoot.empty { display: none; }
+#vFoot::before { content: ''; position: absolute; left: 0; right: 0; top: -1.5cqw; height: 1.5cqw; background: var(--tape); }
+#vFoot::after { content: ''; position: absolute; left: 4cqw; top: 6cqw; width: 1.8cqw; height: 22cqw; background: var(--cor); }
+#vTitle { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; font-size: 6.9cqw; line-height: 1.12; }
+#vSub { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; margin-top: 2.5cqw; font-size: 3.4cqw; line-height: 1.3; color: #c3c9d0; }

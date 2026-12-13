@@ -1,5 +1,7 @@
 /* Ícones originais do app (traço simples, 24x24). */
 window.IC = {
+  sound: '<path d="M4 9h4l5-4v14l-5-4H4zM16 9.5a4 4 0 010 5M18.5 7a7.5 7.5 0 010 10"/>',
+  mute: '<path d="M4 9h4l5-4v14l-5-4H4zM16 9l5 6M21 9l-5 6"/>',
   helmet: '<path d="M4 15a8 8 0 0116 0v2H4z"/><path d="M4 13h16M9 17v3h6v-3M12 7v6"/>',
   crosshair: '<circle cx="12" cy="12" r="7"/><path d="M12 2v5M12 17v5M2 12h5M17 12h5"/><circle cx="12" cy="12" r="1" fill="currentColor"/>',
   skull: '<path d="M5 11a7 7 0 0114 0v3l-2 1v4H7v-4l-2-1z"/><circle cx="9.5" cy="12" r="1.6" fill="currentColor"/><circle cx="14.5" cy="12" r="1.6" fill="currentColor"/><path d="M10 19v-2M14 19v-2"/>',

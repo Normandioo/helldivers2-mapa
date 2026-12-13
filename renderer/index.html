@@ -16,7 +16,9 @@
     <div id="toasts"></div>
     <div id="histStamp" hidden><b id="hsDay"></b><span id="hsDate"></span><small id="hsMo"></small></div>
     <div id="histFeed" hidden></div>
-    <div id="videoHint" hidden>Modo vídeo · aperte V ou Esc para sair</div>
+    <div id="vHead"><b id="vDay"></b><span id="vDate"></span><div id="vLegend"></div></div>
+    <div id="vFoot" class="empty"><b id="vTitle"></b><span id="vSub"></span></div>
+    <div id="videoHint" hidden>Modo vídeo · Esc para sair</div>
   </div>
 
   <header id="hudLeft">
@@ -32,6 +34,7 @@
   <div id="hudTop">
     <span id="live" class="live off"><i></i><span id="liveText">Conectando</span></span>
     <i data-ic="clock" class="clk"></i><span id="warClock" class="clock"></span>
+    <button id="som" class="key" title="Som dos saltos"></button>
     <button id="upd" class="key" hidden></button>
   </div>
 
@@ -96,6 +99,7 @@
     <div class="track"><input id="hRange" type="range"><span id="hSrc"></span></div>
     <input id="hDate" type="date" class="key" title="Ir para a data">
     <button id="hVideo" class="key"><kbd>V</kbd><i data-ic="video"></i>Modo vídeo</button>
+    <button id="hVert" class="key" title="Modo vídeo em pé, para Shorts, Reels e TikTok (Shift+V)">Em pé</button>
     <button id="hExit" class="key"><i data-ic="close"></i>Ao vivo</button>
   </div>
 
