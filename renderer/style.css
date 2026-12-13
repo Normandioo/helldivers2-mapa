@@ -246,8 +246,18 @@ h1 { margin: 0; font-family: var(--stencil) !important; font-size: 34px; line-he
 .subd { margin-top: 6px; padding: 8px 10px; background: rgba(255, 255, 255, .05); border-left: 3px solid currentColor; }
 .subd b { display: block; font: 600 16px var(--hud); text-transform: uppercase; letter-spacing: .04em; }
 .subd span { font-size: 13px; color: #c9ced5; }
-.sic { display: inline-block; width: 1.15em; height: 1.15em; flex: none; vertical-align: -0.2em; margin-right: .35em; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; }
+.sic { display: inline-block; width: 1.6em; height: 1.6em; flex: none; vertical-align: -0.45em; margin-right: .35em; -webkit-mask-size: contain; mask-size: contain; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; -webkit-mask-position: center; mask-position: center; }
 .sic.big, .ic.big.f { width: 40px; height: 40px; margin: 0; }
+.seal { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border: 2px solid currentColor; border-radius: 50%; background: #14161a; box-shadow: 0 0 0 2px #14161a; }
+.seal .sic.big, .seal .ic.big.f { width: 32px; height: 32px; }
+.act { display: flex; gap: 10px; align-items: flex-start; padding: 6px 10px 6px 22px; background: rgba(255, 255, 255, .03); opacity: .7; font-size: 13px; }
+.act .sic { width: 24px; height: 24px; margin: 0; vertical-align: 0; }
+.act b { display: block; font: 600 13px var(--hud); text-transform: uppercase; letter-spacing: .04em; }
+.act em { font-style: normal; color: #c9ced5; }
+.act p { margin: 3px 0 0; color: #c9ced5; }
+.act p b { display: inline; font: inherit; font-weight: 700; text-transform: none; letter-spacing: 0; }
+.act.on { opacity: 1; background: rgba(53, 224, 255, .1); }
+.act.on > div > b, .act.on em { color: #35e0ff; }
 .subd { display: flex; gap: 12px; align-items: center; }
 .subd b { color: inherit; }
 .fronts .subs span, .frow .subl span { display: inline-flex; align-items: center; }

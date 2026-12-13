@@ -38,7 +38,8 @@ node server.js     # depois abra http://localhost:5173
 - **Fontes**: Chakra Petch e Saira Stencil One (SIL Open Font License), embutidas em `renderer/fonts`. Se a fonte FS Sinclair estiver instalada no Windows, o app usa ela no lugar.
 - **Símbolos das facções**: os do jogo, baixados ao abrir do repositório [helldivers-2/companion](https://github.com/helldivers-2/companion) (não vêm dentro do app). Sem internet, o app usa desenhos próprios.
 - **Texturas dos planetas**: ícones feitos por artistas da comunidade (helldivers.wiki.gg, licença CC-BY-SA), baixados ao abrir do repositório [helldivers-2/companion](https://github.com/helldivers-2/companion). Sem internet, o app usa a cor do bioma.
-- **Ícones das subfacções**: traçados por fãs, baixados ao abrir do repositório [parion/griffdive](https://github.com/parion/griffdive). Subfacções sem ícone usam o símbolo da facção.
+- **Ícones das subfacções**: os do jogo, baixados ao abrir (não vêm dentro do app). Nove vêm do repositório [parion/griffdive](https://github.com/parion/griffdive), traçados por fãs. Os outros vêm da [Helldivers Wiki.gg](https://helldivers.wiki.gg): Esquadrão Botnet (extraído do jogo, enviado por PLord), Cepa Cáustica (AkuBC), Cepa Nociva e Senhores da Colmeia (Dogo314) e Frota de Invasão (gideontov18, enviado por YourOnlyNavigator, CC-BY-NC-SA). Os autores permitem o uso só em conteúdo gratuito e público. Sem internet na primeira vez, o app usa o símbolo da facção.
+- **Caveira dos Helldivers** (selo dos saltos em massa), **DSS e suas ações** e **presença da SEAF**: traçados por Dogo314, da Helldivers Wiki.gg, nas mesmas condições. Os Super Destroyers são desenho do próprio app, com as proporções do modelo do jogo.
 - **Nomes, setores e biomas** dos planetas: [helldivers-2/json](https://github.com/helldivers-2/json), gerados em `renderer/planets.js`.
 
 A API oficial não libera acesso direto do navegador (sem CORS), por isso as buscas passam pelo processo principal do Electron (`upstream.js`) ou pelo `server.js` no modo navegador.
@@ -70,4 +71,5 @@ renderer/      interface: index.html, style.css, app.js, planets.js
 
 - **H** abre o histórico: o mapa volta a qualquer dia desde 08/02/2024. Use a barra embaixo para escolher a data, **espaço** para reproduzir, **←/→** para andar um dia (**Shift** anda uma semana) e escolha a velocidade (1 hora a 1 semana por segundo). Os acontecimentos aparecem como legendas no canto.
 - **V** liga o modo vídeo: esconde os painéis e deixa só o mapa, a data e as legendas, pronto para gravar com o OBS. **V** ou **Esc** sai.
+- **Saltos em massa**: quando um planeta recebe de uma vez uma fatia grande dos Helldivers, sete Super Destroyers chegam em warp em volta dele, com o selo da caveira. Com a reprodução a 1 dia/s ou mais, só os maiores saltos aparecem. Ao vivo, o app compara com a situação de até 10 minutos atrás.
 - Dados do histórico: projeto comunitário [crosswaveomega/helldiversplanettable](https://github.com/crosswaveomega/helldiversplanettable), que registra a API do jogo a cada poucas horas. O app baixa cerca de 7 MB na primeira vez e guarda em cache por 6 horas.

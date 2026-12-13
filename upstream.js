@@ -9,6 +9,7 @@ const ALLOWED = [
   /^v2\/Assignment\/War\/\d+$/,
   /^NewsFeed\/\d+$/,
   /^Stats\/war\/\d+\/summary$/,
+  /^SpaceStation\/\d+\/\d+$/,
 ];
 
 async function tryFetch(url, headers, ms) {
@@ -27,23 +28,44 @@ async function tryFetch(url, headers, ms) {
 // É baixado na hora em vez de vir embutido no app.
 const SECTORS_URL = 'https://raw.githubusercontent.com/helldivers-2/companion/main/src/_data/sectors.json';
 
-// Ícones das subfacções (traçados por fãs, repositório parion/griffdive). Também baixados na hora.
+// Ícones das subfacções, baixados na hora: os traçados por fãs do repositório parion/griffdive e, para as
+// subfacções que faltam lá, os da helldivers.wiki.gg (autores no README).
 const SUBICON_URL = 'https://raw.githubusercontent.com/parion/griffdive/main/public/images/strains/';
-const SUBICONS = ['Appropriators', 'Cyborgs', 'Incineration_Corps', 'Jet_Brigade', 'Mindless_Masses', 'Predator_Strain', 'Rupture_Strain', 'Spore_Burst_Strain', 'Vote_Snatchers'];
+const WIKI_URL = 'https://helldivers.wiki.gg/images/';
+const SUBICONS = Object.fromEntries(['Appropriators', 'Cyborgs', 'Incineration_Corps', 'Jet_Brigade', 'Mindless_Masses', 'Predator_Strain', 'Rupture_Strain', 'Spore_Burst_Strain', 'Vote_Snatchers']
+  .map((n) => [n, SUBICON_URL + n + '_Icon.svg']));
+Object.assign(SUBICONS, {
+  Botnet: WIKI_URL + 'Botnet_Squadron_Automaton_Faction_Icon.png',
+  Caustic_Strain: WIKI_URL + 'Caustic_Strain_Icon.svg',
+  Noxious_Strain: WIKI_URL + 'Noxious_Strain_Icon.svg',
+  Hive_Lords: WIKI_URL + 'Hive_Lord_Icon.svg',
+  Invasion_Fleet: WIKI_URL + 'Invasion_Fleet_Enemy_Icon.svg',
+  Helldiver: WIKI_URL + 'Helldiver_Icon.svg', // caveira do selo dos saltos em massa
+  DSS: WIKI_URL + 'DSS_Icon.svg',
+  DSS_Eagle: WIKI_URL + 'DSS_Eagle_Icon.svg',
+  DSS_Blockade: WIKI_URL + 'DSS_Orbital_Blockade_Icon.svg',
+  DSS_Ordnance: WIKI_URL + 'DSS_Heavy_Ordnance_Distribution_Icon.svg',
+  SEAF: WIKI_URL + 'Heavy_SEAF_Presence_Icon.svg',
+});
+
+// Baixa uma imagem e devolve como endereço data:, pronto para a interface.
+async function getImage(url) {
+  const r = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'helldivers-mapa' } });
+  if (!r.ok) throw new Error('HTTP ' + r.status);
+  const buf = Buffer.from(await r.arrayBuffer());
+  if (url.endsWith('.png')) {
+    if (buf.length > 100000 || buf.toString('latin1', 1, 4) !== 'PNG') throw new Error('PNG inválido');
+    return 'data:image/png;base64,' + buf.toString('base64');
+  }
+  let txt = buf.toString('utf8').replace(/^\s*<\?xml[^>]*\?>/, '').replace(/^\s*<!DOCTYPE[^>]*>/i, '').replace(/<!--[\s\S]*?-->/g, '');
+  // os ícones das ações da DSS vêm com moldura e logo coloridos; só a parte branca é o símbolo da ação
+  if (/\/DSS_\w+_Icon/.test(url)) txt = txt.replace(/<path[^>]*style="fill:#(?!fff)[0-9a-f]+[^>]*\/>/gi, '');
+  if (txt.length > 20000 || !/^\s*<svg[\s>]/.test(txt) || /<script|\son[a-z]+\s*=|href\s*=/i.test(txt)) throw new Error('SVG inválido');
+  return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(txt);
+}
 async function getSubIcons() {
   const out = {};
-  await Promise.all(SUBICONS.map(async (n) => {
-    try {
-      let txt;
-      if (process.env.HD_SUBICON_DIR) txt = require('fs').readFileSync(require('path').join(process.env.HD_SUBICON_DIR, n + '_Icon.svg'), 'utf8');
-      else {
-        const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
-        try { const r = await fetch(SUBICON_URL + n + '_Icon.svg', { signal: ctl.signal, headers: { 'User-Agent': 'helldivers-mapa' } }); if (!r.ok) return; txt = await r.text(); } finally { clearTimeout(t); }
-      }
-      txt = txt.replace(/^\s*<\?xml[^>]*\?>/, '').replace(/^\s*<!DOCTYPE[^>]*>/i, '').replace(/<!--[\s\S]*?-->/g, '');
-      if (txt.length < 20000 && /^\s*<svg[\s>]/.test(txt) && !/<script|\son[a-z]+\s*=|href\s*=/i.test(txt)) out[n] = txt;
-    } catch {}
-  }));
+  await Promise.all(Object.entries(SUBICONS).map(async ([n, url]) => { try { out[n] = await getImage(url); } catch {} }));
   return out;
 }
 

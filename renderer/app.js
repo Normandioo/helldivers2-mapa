@@ -27,26 +27,25 @@ for (const [ids, f, name, desc, key] of [
   [[1202, 1203], 3, 'Brigada a Jato', 'Robôs com mochilas de salto que caem sobre os Helldivers.', 'Jet_Brigade'],
   [[1248, 1249], 3, 'Corpo de Incineração', 'Robôs com lança-chamas e munição incendiária.', 'Incineration_Corps'],
   [[1360, 1361], 3, 'Ciborgues', 'Ciborgues lideram os exércitos autômatos neste planeta.', 'Cyborgs'],
-  [[1435, 1436], 3, 'Esquadrão Botnet', 'Caças autônomos e cruzadores de cerco bombardeiam do céu.'],
+  [[1435, 1436], 3, 'Esquadrão Botnet', 'Caças autônomos e cruzadores de cerco bombardeiam do céu.', 'Botnet'],
   [[1243, 1245], 2, 'Cepa Predadora', 'Terminídeos rápidos que armam emboscadas.', 'Predator_Strain'],
   [[1244, 1386], 2, 'Cepa de Esporos', 'Terminídeos que explodem em nuvens de esporos.', 'Spore_Burst_Strain'],
   [[1303, 1310], 2, 'Cepa Ruptura', 'Terminídeos que atacam por baixo da terra.', 'Rupture_Strain'],
-  [[1430, 1431], 2, 'Cepa Cáustica', 'Terminídeos que expelem fluido corrosivo.'],
-  [[1433, 1434], 2, 'Cepa Nociva', 'Terminídeos com toxinas que incapacitam.'],
-  [[1307, 1308], 2, 'Senhores da Colmeia', 'Senhores da Colmeia foram detectados aqui.'],
+  [[1430, 1431], 2, 'Cepa Cáustica', 'Terminídeos que expelem fluido corrosivo.', 'Caustic_Strain'],
+  [[1433, 1434], 2, 'Cepa Nociva', 'Terminídeos com toxinas que incapacitam.', 'Noxious_Strain'],
+  [[1307, 1308], 2, 'Senhores da Colmeia', 'Senhores da Colmeia foram detectados aqui.', 'Hive_Lords'],
   [[1377, 1378], 4, 'Massas Irracionais', 'Multidões de civis convertidos em Sem-Voto.', 'Mindless_Masses'],
   [[1402, 1403], 4, 'Ladrões de Voto', 'Nova leva de servos sem voto, com táticas violentas.', 'Vote_Snatchers'],
   [[1379, 1380], 4, 'Apropriadores', 'Só tropas dos próprios Iluminados: soldados, drones e máquinas pilotadas.', 'Appropriators'],
-  [[1413, 1414], 4, 'Frota de Invasão', 'A frota principal dos Iluminados, de Supervisores a civis controlados.'],
-]) for (const id of ids) SUBF[id] = { f, name, desc, key };
-// Ícones das subfacções: SVG brancos, pintados com a cor da facção via máscara CSS (HTML) ou canvas (mapa).
-const SUBICON_KEY = 'hd-subicons-v1';
+  [[1413, 1414], 4, 'Frota de Invasão', 'A frota principal dos Iluminados, de Supervisores a civis controlados.', 'Invasion_Fleet'],
+]) { const sf = { f, name, desc, key }; for (const id of ids) SUBF[id] = sf; } // mesmo objeto nos dois efeitos, para não repetir na lista
+// Ícones das subfacções: imagens brancas, pintadas com a cor da facção via máscara CSS (HTML) ou canvas (mapa).
+const SUBICON_KEY = 'hd-subicons-v2';
 const SUBICON = {};
 const SUBTINT = new Map();
 function setSubIcons(map) {
   let css = '';
-  for (const [k, svg] of Object.entries(map || {})) {
-    const url = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
+  for (const [k, url] of Object.entries(map || {})) {
     const im = new Image(); im.onload = () => { SUBICON[k] = im; SUBTINT.clear(); }; im.src = url;
     css += `.sic-${k}{-webkit-mask-image:url("${url}");mask-image:url("${url}")}`;
   }
@@ -58,16 +57,38 @@ function subTinted(k, color, src) {
   const id = k + color; let c = SUBTINT.get(id);
   const im = src || SUBICON[k];
   if (!c && im && im.complete && im.naturalWidth) {
+    // corta as margens vazias, que deixavam alguns ícones minúsculos dentro do selo
+    const N = 256, b = document.createElement('canvas'); b.width = b.height = N;
+    const y = b.getContext('2d'), k0 = N / Math.max(im.naturalWidth, im.naturalHeight);
+    y.drawImage(im, 0, 0, im.naturalWidth * k0, im.naturalHeight * k0);
+    const a = y.getImageData(0, 0, N, N).data; let x0 = N, y0 = N, x1 = 0, y1 = 0;
+    for (let i = 0; i < N * N; i++) if (a[i * 4 + 3] > 20) { const u = i % N, v = (i / N) | 0; if (u < x0) x0 = u; if (u > x1) x1 = u; if (v < y0) y0 = v; if (v > y1) y1 = v; }
+    const sw = x1 - x0 + 1, sh = y1 - y0 + 1; if (sw < 1 || sh < 1) return null;
     c = document.createElement('canvas'); c.width = c.height = 96;
-    const x = c.getContext('2d'); const q = 96 / Math.max(im.naturalWidth, im.naturalHeight), w = im.naturalWidth * q, h = im.naturalHeight * q;
-    x.drawImage(im, (96 - w) / 2, (96 - h) / 2, w, h);
+    const x = c.getContext('2d'), q = 96 / Math.max(sw, sh), w = sw * q, h = sh * q;
+    x.imageSmoothingQuality = 'high'; x.drawImage(b, x0, y0, sw, sh, (96 - w) / 2, (96 - h) / 2, w, h);
     x.globalCompositeOperation = 'source-in'; x.fillStyle = color; x.fillRect(0, 0, 96, 96);
     SUBTINT.set(id, c);
   }
   return c || null;
 }
 // Ícone da subfacção; sem ícone próprio, usa o símbolo da facção.
-const sic = (sf, cls = '') => sf.key ? `<i class="sic sic-${sf.key} ${cls}" style="background:${FACTIONS[sf.f].color}" title="${esc(sf.name)}"></i>` : fic(sf.f, cls);
+const sic = (sf, cls = '') => sf.key ? `<i class="sic sic-${sf.key} ${cls}" style="background:${sf.color || FACTIONS[sf.f].color}" title="${esc(sf.name)}"></i>` : fic(sf.f, cls);
+// Apoio da Superterra no planeta: estação espacial (DSS) e tropas da SEAF (efeitos 1400 e 1401)
+const DSS = { key: 'DSS', color: '#35e0ff', name: 'Estação Espacial da Democracia', desc: 'A DSS está em órbita deste planeta.' };
+const SEAF = { key: 'SEAF', color: '#4fb3ff', name: 'Presença da SEAF', desc: 'Tropas da SEAF em peso no planeta, que podem apoiar as missões dos Helldivers.' };
+const alliesOf = (p) => [...(((HIST.on && HIST.status) || S.status)?.spaceStations || []).some((s) => s.planetIndex === p.i) ? [DSS] : [], ...p.seaf ? [SEAF] : []];
+// Ações da DSS (status na API: 1 em preparação, 2 ativa, 3 em recarga). O arquivo histórico não guarda isso, então só ao vivo.
+const DSS_ACT = { 4091660627: 'DSS_Eagle', 3248573007: 'DSS_Blockade', 3578080409: 'DSS_Ordnance' };
+function dssActions() {
+  if (HIST.on) return [];
+  return (S.station?.tacticalActions || []).map((a) => {
+    const left = a.statusExpireAtWarTimeSeconds - warNow(), on = a.status === 2 && left > 0, c = a.cost?.[0];
+    const text = on ? 'Ativa · faltam ' + dur(left) : a.status === 1 ? 'Em preparação' + (c?.targetValue ? ' · ' + pct(Math.min(1, c.currentValue / c.targetValue), 0) : '') : a.status === 3 && left > 0 ? 'Em recarga · pronta em ' + dur(left) : 'Inativa';
+    return { key: DSS_ACT[a.id32] || 'DSS', color: DSS.color, name: a.name, desc: a.strategicDescription, on, text };
+  }).sort((a, b) => b.on - a.on);
+}
+const dssPanel = () => dssActions().map((a) => `<div class="act${a.on ? ' on' : ''}">${sic(a)}<div><b>${esc(a.name)}</b><em>${esc(a.text)}</em>${a.on ? `<p>${richText(a.desc)}</p>` : ''}</div></div>`).join('');
 // Gloom (nuvem de esporos dos Terminídeos) e Void: efeitos ativos no planeta. Nível do Gloom: 1 borda, 2 leve, 3 médio, 4 denso.
 const GLOOM_FX = { 1193: 1, 1186: 2, 1187: 3, 1188: 4 };
 const GLOOM_NAME = ['', 'Borda do Gloom', 'Gloom leve', 'Gloom', 'Gloom denso'];
@@ -134,6 +155,11 @@ async function loadNews() {
   renderNews();
   renderTicker();
 }
+async function loadStation() {
+  const st = S.status?.spaceStations?.[0]; if (!st) { S.station = null; return; }
+  S.station = await get(`SpaceStation/${S.warId}/${st.id32}`);
+  if (!HIST.on && S.selected === st.planetIndex) renderDetail();
+}
 async function loadSummary() { S.summary = await get(`Stats/war/${S.warId}/summary`); renderStats(); }
 
 function every(fn, ms) {
@@ -167,13 +193,14 @@ function build(prev) {
   const regions = new Map();
   for (const r of st.planetRegions || []) { if (!regions.has(r.planetIndex)) regions.set(r.planetIndex, []); regions.get(r.planetIndex).push(r); }
   const regionInfo = new Map((info.planetRegions || []).map((r) => [r.planetIndex + ':' + r.regionIndex, r]));
-  const effects = new Map(), subs = new Map(), gloomOf = new Map(), voidOf = new Set(), gateOf = new Set(), exoOf = new Map();
+  const effects = new Map(), subs = new Map(), gloomOf = new Map(), voidOf = new Set(), gateOf = new Set(), exoOf = new Map(), seafOf = new Set();
   for (const e of st.planetActiveEffects || []) {
     effects.set(e.index, (effects.get(e.index) || 0) + 1);
     const gl = GLOOM_FX[e.galacticEffectId];
     if (gl) gloomOf.set(e.index, Math.max(gloomOf.get(e.index) || 0, gl));
     if (e.galacticEffectId === 1376 || e.galacticEffectId === 1406) voidOf.add(e.index);
     if (e.galacticEffectId === 1407) gateOf.add(e.index);
+    if (e.galacticEffectId === 1400 || e.galacticEffectId === 1401) seafOf.add(e.index);
     if (e.galacticEffectId >= 1373 && e.galacticEffectId <= 1375) exoOf.set(e.index, e.galacticEffectId - 1372);
     const sf = SUBF[e.galacticEffectId];
     if (sf) { const l = subs.get(e.index) || []; if (!l.includes(sf)) l.push(sf); subs.set(e.index, l); }
@@ -194,7 +221,7 @@ function build(prev) {
       owner: ps.owner, health: ps.health, maxHealth: pi.maxHealth, players: ps.players, regen: ps.regenPerSecond,
       waypoints: pi.waypoints, campaign: c || null, event: ev || null, kind, enemy, lib,
       regions: (regions.get(pi.index) || []).map((r) => ({ ...r, max: regionInfo.get(pi.index + ':' + r.regionIndex)?.maxHealth || 0 })),
-      effects: effects.get(pi.index) || 0, subs: subs.get(pi.index) || [], gloom: gloomOf.get(pi.index) || 0, void: voidOf.has(pi.index), gate: gateOf.has(pi.index), exo: exoOf.get(pi.index) || 0, flash: 0,
+      effects: effects.get(pi.index) || 0, subs: subs.get(pi.index) || [], gloom: gloomOf.get(pi.index) || 0, void: voidOf.has(pi.index), gate: gateOf.has(pi.index), exo: exoOf.get(pi.index) || 0, seaf: seafOf.has(pi.index), flash: 0,
     };
     if (lib != null) recordHist(p, now);
     planets.set(pi.index, p);
@@ -215,6 +242,7 @@ function build(prev) {
   for (const [i, p] of planets) { const old = S.planets.get(i); if (old && old.flash && !p.flash) p.flash = old.flash; }
   if (HIST.on) { HIST.livePending = true; return; }
   S.planets = planets;
+  liveJumps(planets);
   S.fronts = [...planets.values()].filter((p) => p.campaign);
   buildSectors(); sectorStates();
   for (const p of S.fronts) p.rate = rateOf(p.i);
@@ -339,7 +367,6 @@ function rerenderIcons() {
   if (S.selected != null) renderDetail();
 }
 const fic = (f, cls = '') => FAC_IMG[f] ? `<img class="ic f img ${cls}" src="${FAC_IMG[f].src}" alt="${FACTIONS[f].name}">` : FACTIONS[f] ? `<svg class="ic f ${cls}" viewBox="0 0 24 24" style="color:${FACTIONS[f].color}" aria-label="${FACTIONS[f].name}">${ICONS[f]}</svg>` : '';
-const ICON_PATH = Object.fromEntries(Object.entries(ICONS).map(([k, v]) => [k, new Path2D(v.match(/ d="([^"]+)"/)[1])]));
 function renderHeader() {
   const all = [...S.planets.values()];
   const total = all.reduce((a, p) => a + p.players, 0);
@@ -544,14 +571,15 @@ function renderDetail() {
       ${evt}
       <div><dt>${ic('spark')}Efeitos ativos</dt><dd>${p.effects}</dd></div>
     </dl>
-    ${p.subs.length ? `<div class="dsec">${fic(p.subs[0].f)}Subfacção</div>${p.subs.map((sf) => `<div class="subd" style="color:${FACTIONS[sf.f].color}">${sic(sf, 'big')}<div><b>${esc(sf.name)}</b><span>${esc(sf.desc)}</span></div></div>`).join('')}` : ''}
+    ${p.subs.length ? `<div class="dsec">${fic(p.subs[0].f)}Subfacção</div>${p.subs.map((sf) => `<div class="subd" style="color:${FACTIONS[sf.f].color}"><div class="seal">${sic(sf, 'big')}</div><div><b>${esc(sf.name)}</b><span>${esc(sf.desc)}</span></div></div>`).join('')}` : ''}
+    ${alliesOf(p).length ? `<div class="dsec">${fic(1)}Apoio da Superterra</div>${alliesOf(p).map((a) => `<div class="subd" style="color:${a.color}"><div class="seal">${sic(a, 'big')}</div><div><b>${esc(a.name)}</b><span>${esc(a.desc)}</span></div></div>${a === DSS ? dssPanel() : ''}`).join('')}` : ''}
     ${p.gloom || p.void || p.gate || p.exo ? `<div class="dsec">${ic('warn')}Anomalias</div>${p.gloom ? `<span class="tag gloom">${ic('fog')}${GLOOM_NAME[p.gloom]}</span>` : ''}${p.void ? `<span class="tag void">${ic('planet')}Envolvido pelo Void</span>` : ''}${p.gate ? `<span class="tag void">${ic('center')}Portal para o Void</span>` : ''}${p.exo ? `<span class="tag exo">${ic('ion')}Exotempestade classe ${p.exo}</span>` : ''}` : ''}
     ${env ? `<div class="dsec">${ic('rain')}Clima</div>${env}` : ''}
     ${regs}${pst}`;
 }
 $('closeDetail').addEventListener('click', () => { S.selected = null; $('detail').hidden = true; renderFronts(); });
 
-const TOAST_IC = { 'Nova Ordem Principal': 'target', 'Novo despacho': 'radio', 'Planeta libertado!': 'flag', 'Planeta perdido': 'warn', 'Nova frente aberta': 'attack', 'Defesa urgente': 'shield', 'Atualização pronta': 'refresh' };
+const TOAST_IC = { 'Nova Ordem Principal': 'target', 'Novo despacho': 'radio', 'Planeta libertado!': 'flag', 'Planeta perdido': 'warn', 'Nova frente aberta': 'attack', 'Defesa urgente': 'shield', 'Atualização pronta': 'refresh', 'Salto em massa': 'rocket' };
 function toast(title, body, planet, color, fac) {
   const el = document.createElement('div');
   el.className = 'toast';
@@ -741,32 +769,6 @@ function biomeColor(b = '') {
   return '#b9c2cc';
 }
 
-// Símbolo da facção no meio de cada setor dominado pelo inimigo
-function drawEmblems(ps, sc) {
-  const groups = new Map();
-  for (const p of ps) {
-    if (p.owner === 1 || p.void || !p.meta?.[1] || (!p.x && !p.y)) continue;
-    const g = groups.get(p.meta[1]) || { x: 0, y: 0, n: 0, f: {} };
-    g.x += p.x; g.y += p.y; g.n++; g.f[p.owner] = (g.f[p.owner] || 0) + 1;
-    groups.set(p.meta[1], g);
-  }
-  const size = Math.max(18, Math.min(44, sc * 0.075));
-  for (const g of groups.values()) {
-    const f = +Object.entries(g.f).sort((a, b) => b[1] - a[1])[0][0];
-    const path = ICON_PATH[f], img = FAC_IMG[f]; if (!path) continue;
-    const [x, y] = toScreen(g.x / g.n, g.y / g.n);
-    if (x < -50 || y < -50 || x > W + 50 || y > H + 50) continue;
-    if (img) {
-      const k = size * 1.15 / Math.max(img.naturalWidth, img.naturalHeight), w = img.naturalWidth * k, h = img.naturalHeight * k;
-      ctx.globalAlpha = 0.85; ctx.drawImage(img, x - w / 2, y - h / 2, w, h); ctx.globalAlpha = 1;
-      continue;
-    }
-    ctx.save();
-    ctx.translate(x - size / 2, y - size / 2); ctx.scale(size / 24, size / 24);
-    ctx.globalAlpha = 0.7; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.stroke(path); ctx.fillStyle = faction(f).color; ctx.fill(path, 'evenodd');
-    ctx.restore();
-  }
-}
 // Texturas dos planetas: baixadas sob demanda do repositório helldivers-2/companion (não vêm no instalador)
 const PTEX_URL = 'https://raw.githubusercontent.com/helldivers-2/companion/main/src/img/planets/';
 const PTEX = new Map();
@@ -794,16 +796,35 @@ function hexPath(cx, cy, R) {
   for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); }
   ctx.closePath();
 }
-// Marcadores no estilo do mapa do jogo: hexágono da missão em cima, selo redondo da subfacção ao lado
-function drawBadges(ps, pr) {
-  const R = Math.max(9, Math.min(20, pr * 1.15)), near = view.z > 1.4;
+// Selo redondo: fundo escuro, borda fina e símbolo na cor dada
+function drawSeal(x, y, R, color, img, bg = '#14161a') {
+  ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill();
+  ctx.save(); ctx.shadowBlur = 0; ctx.imageSmoothingQuality = 'high';
+  ctx.lineWidth = 1.8; ctx.strokeStyle = color; ctx.beginPath(); ctx.arc(x, y, R - 1.5, 0, 7); ctx.stroke();
+  if (img) ctx.drawImage(img, x - R * 0.7, y - R * 0.7, R * 1.4, R * 1.4);
+  ctx.restore();
+}
+// Planetas que contam a história agora: alvo da Ordem Principal, defesa, escolhido ou com 1% dos Helldivers.
+// Os outros ficam limpos para o mapa não poluir, e mostram tudo com o mouse em cima ou com bastante zoom.
+function keyPlanets(ps) {
+  const min = Math.max(1, ps.reduce((a, p) => a + p.players, 0) * 0.01);
+  return (p) => view.z > 4.5 || S.moPlanets.has(p.i) || !!p.event || S.selected === p.i || S.hover === p.i || p.players >= min;
+}
+// Marcadores no estilo do mapa do jogo: hexágono da missão em cima, inimigos à direita e aliados à esquerda
+function drawBadges(ps, pr, key, t) {
+  const R = Math.max(11, Math.min(22, pr * 1.25)), near = view.z > 1.4, Rs = Math.max(10, Math.min(21, pr * 1.2));
+  const acts = dssActions().filter((a) => a.on);
+  const dss = []; // área do selo da DSS, para nenhum nome passar por cima
   for (const p of ps) {
-    if ((!p.campaign && !p.subs.length) || p.void) continue;
+    const jump = JUMP.list.find((g) => g.to === p.i), seen = key(p) || near;
+    const left = alliesOf(p).filter((a) => a === DSS || (seen && !p.void)).map((a) => [a.color, subTinted(a.key, '#ffffff'), 1]);
+    if (jump) left.push(['#ffe800', subTinted('Helldiver', '#ffe800'), jumpShow(jump, t)]);
+    if (!left.length && ((!p.campaign && !p.subs.length) || p.void)) continue;
     const [x, y] = toScreen(p.x, p.y);
     if (x < -60 || y < -60 || x > W + 60 || y > H + 60) continue;
     const r = pr * 1.2;
     ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 6;
-    if (p.campaign && (near || S.moPlanets.has(p.i) || p.event)) {
+    if (p.campaign && !p.void && key(p) && (near || S.moPlanets.has(p.i) || p.event)) {
       const mo = S.moPlanets.has(p.i);
       const hx = x, hy = y - r - R - 7;
       hexPath(hx, hy, R); ctx.fillStyle = mo ? '#ff9a1f' : '#ffffff'; ctx.fill();
@@ -812,19 +833,26 @@ function drawBadges(ps, pr) {
       const im = icImg(p.event || p.kind === 'defesa' ? 'shield' : 'target', '#14161a');
       if (im) ctx.drawImage(im, hx - R * 0.7, hy - R * 0.7, R * 1.4, R * 1.4);
     }
-    if (p.subs.length) {
-      const sf = p.subs[0], col = FACTIONS[sf.f].color;
-      const bx = x + r + R + 9, by = y;
-      ctx.shadowBlur = 6;
-      ctx.fillStyle = col; ctx.beginPath(); ctx.arc(bx, by, R, 0, 7); ctx.fill();
-      ctx.shadowBlur = 0;
-      ctx.lineWidth = 1.6; ctx.strokeStyle = 'rgba(255,255,255,.9)'; ctx.beginPath(); ctx.arc(bx, by, R - 2.5, 0, 7); ctx.stroke();
-      ctx.fillStyle = 'rgba(0,0,0,.28)'; ctx.beginPath(); ctx.arc(bx, by, R - 3.3, 0, 7); ctx.fill();
-      const img = sf.key ? subTinted(sf.key, '#ffffff') : FAC_IMG[sf.f] ? subTinted('fac' + sf.f, '#ffffff', FAC_IMG[sf.f]) : null;
-      if (img) ctx.drawImage(img, bx - R * 0.62, by - R * 0.62, R * 1.24, R * 1.24);
+    const nb = !p.void && (key(p) || (near && p.campaign)) ? Math.min(3, p.subs.length) : 0;
+    const dist = r + Rs + 5, step = 2 * Math.asin(Math.min(1, Rs * 1.06 / dist)); // lado a lado em volta do planeta, sem cobrir o arco de libertação
+    for (let k = 0; k < nb; k++) {
+      const sf = p.subs[k], a = (k - (nb - 1) / 2) * step;
+      ctx.shadowBlur = 5;
+      drawSeal(x + Math.cos(a) * dist, y + Math.sin(a) * dist, Rs, FACTIONS[sf.f].color, subTinted(sf.key, '#ffffff') || subTinted('fac' + sf.f, '#ffffff', FAC_IMG[sf.f]));
     }
+    left.forEach(([color, img, alpha], k) => {
+      const a = Math.PI - (k - (left.length - 1) / 2) * step, sx = x + Math.cos(a) * dist, sy = y + Math.sin(a) * dist;
+      if (color === DSS.color) dss.push([sx - Rs, sy - Rs, sx + Rs, sy + Rs]);
+      ctx.globalAlpha = alpha; ctx.shadowBlur = 5; drawSeal(sx, sy, Rs, color, img);
+      // ações ativas da DSS: mini-selos preenchidos, grudados por fora do selo dela
+      if (color === DSS.color && near) acts.forEach((v, n) => {
+        const b = a + (n - (acts.length - 1) / 2) * 1.15, m = Math.max(9, Rs * 0.68), d = Rs + m * 0.55;
+        drawSeal(sx + Math.cos(b) * d, sy + Math.sin(b) * d, m, '#14161a', subTinted(v.key, '#0b1a20'), DSS.color);
+      });
+    });
     ctx.restore();
   }
+  return dss;
 }
 // Região do Void como no jogo: a área dos planetas engolidos (célula de cada planeta, como num diagrama de Voronoi),
 // preenchida de escuro estrelado e contornada em neon violeta. Calculada numa grade e convertida em contorno.
@@ -1120,7 +1148,6 @@ function drawFrame(t) {
   fx('void', () => drawVoid(ps, sc, t));
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   fx('fog', () => drawFog(ps, sc, t));
-  drawEmblems(ps, sc);
 
   // Rotas de suprimento: brilho na cor do dono quando os dois lados são da mesma facção
   if ($('optLines').checked) {
@@ -1238,17 +1265,17 @@ function drawFrame(t) {
   }
 
   fx('gloom', () => drawGloom(ps, sc, t));
-  drawBadges(ps, pr);
+  const key = keyPlanets(ps);
+  const boxes = drawBadges(ps, pr, key, t);
 
   // Nomes em caixa alta sob o planeta, sem sobreposição
   const prio = (p) => (p.void ? 5e8 : 0) + (S.selected === p.i ? 1e9 : 0) + (S.moPlanets.has(p.i) ? 1e8 : 0) + (p.campaign ? 1e7 : 0) + p.players;
   labels.sort((a, b) => prio(b[0]) - prio(a[0]));
-  const boxes = [];
   ctx.textAlign = 'center';
   const fs = Math.round(Math.max(10, Math.min(14, 9 + view.z)));
   for (const [p, x, y, r] of labels) {
     const active = !!p.campaign;
-    const sub = active && !p.void && p.lib != null ? pct(p.lib) + ' · ' + fmtC.format(p.players) + ' HD' : '';
+    const sub = active && !p.void && p.lib >= 0.001 ? pct(p.lib) : '';
     ctx.font = `600 ${fs}px 'Chakra Petch', sans-serif`;
     const name = p.name.toUpperCase();
     const w = Math.max(ctx.measureText(name).width, sub ? sub.length * 6 : 0) + 4;
@@ -1263,16 +1290,101 @@ function drawFrame(t) {
       ctx.strokeText(sub, x, ly + 14); ctx.fillStyle = faction(p.enemy).color; ctx.fillText(sub, x, ly + 14);
     }
   }
+  fx('saltos', () => drawJumps(t, pr));
+}
 
-  // Destróier espacial (DSS)
-  for (const s of (HIST.on && HIST.status ? HIST.status : S.status).spaceStations || []) {
-    const p = S.planets.get(s.planetIndex); if (!p) continue;
-    const [x, y] = toScreen(p.x, p.y);
-    const a = reduce ? 0 : t / 2200, r = pr * 1.2 + 26;
-    const sx = x + Math.cos(a) * r, sy = y + Math.sin(a) * r;
-    ctx.fillStyle = '#ffe200';
-    ctx.beginPath(); ctx.moveTo(sx, sy - 6); ctx.lineTo(sx + 5, sy); ctx.lineTo(sx, sy + 6); ctx.lineTo(sx - 5, sy); ctx.fill();
-    if (view.z > 1.4) { ctx.font = "600 10px 'Chakra Petch', sans-serif"; ctx.fillText('DSS', sx, sy - 10); }
+/* ================= Saltos em massa dos Super Destroyers ================= */
+// Cada grupo: sete navios chegam em warp em volta do planeta, em pontos e momentos sorteados, e saem do mesmo jeito.
+// Os tempos são de relógio, não da reprodução, para o salto ficar legível em qualquer velocidade.
+const JUMP = { list: [], last: -1e9, ship: null, snap: [] };
+const JT = { n: 7, spread: 1500, warp: 260, leave: 700, max: 2, every: 2500 };
+// Super Destroyer visto de cima, com as proporções do modelo do jogo (919 x 360, proa para a direita)
+function jumpShips() {
+  if (JUMP.ship) return JUMP.ship;
+  const part = (x, col, pts) => { x.fillStyle = col; x.beginPath(); pts.forEach(([a, b], k) => (k ? x.lineTo(a, b) : x.moveTo(a, b))); x.closePath(); x.fill(); };
+  const box = (x, col, a, b, w, h) => { x.fillStyle = col; x.fillRect(a, b, w, h); };
+  // em três larguras, porque reduzir demais na hora serrilha
+  return (JUMP.ship = [256, 128, 64].map((w) => {
+    const q = w / 919, m = Math.ceil(w * 0.05), a = document.createElement('canvas'); a.width = w; a.height = Math.ceil(360 * q);
+    const x = a.getContext('2d'); x.scale(q, q); x.translate(0, 180);
+    for (const v of [-1, 1]) { // asas com os motores laterais, presas por suportes
+      box(x, '#b98f62', 73, v < 0 ? -125 : 75, 150, 50);
+      box(x, '#a67c55', 19, v < 0 ? -168 : 138, 40, 30);
+      part(x, v < 0 ? '#f3dfab' : '#c99a6e', [[33, 180 * v], [236, 178 * v], [258, 122 * v], [60, 122 * v]]);
+    }
+    part(x, '#a67c55', [[474, -60], [870, -60], [870, 60], [474, 60]]); // vão entre os trilhos da proa
+    box(x, '#f3dfab', 474, -80, 445, 32); box(x, '#cda677', 474, 50, 445, 30); box(x, '#e4ca94', 474, -33, 380, 66); box(x, '#c99a6e', 854, -12, 34, 24);
+    part(x, '#e4ca94', [[246, -112], [458, -112], [474, -80], [474, 80], [458, 112], [246, 112]]);
+    box(x, '#f8e8ba', 246, -112, 212, 34); box(x, '#cda677', 246, 66, 212, 46); box(x, '#f8e8ba', 330, -14, 130, 26);
+    box(x, '#dcc08a', 0, -78, 240, 156); box(x, '#f3dfab', 0, -78, 240, 30); box(x, '#c99a6e', 0, 48, 240, 30); box(x, '#eed7a0', 60, -22, 180, 44);
+    const c = document.createElement('canvas'); c.width = w + m * 2; c.height = a.height + m * 2;
+    const y = c.getContext('2d'); y.shadowColor = '#000'; y.shadowBlur = m; y.drawImage(a, m, m); y.drawImage(a, m, m); // contorno escuro para destacar do mapa
+    return { cv: c, px: w, w: c.width / w, h: c.height / w };
+  }));
+}
+// Sorteia lugares (em comprimentos de navio) sem cobrir o planeta, os selos, o nome nem outro navio.
+function jumpSpots(n) {
+  const out = [];
+  for (let tries = 0; out.length < n && tries < 3000; tries++) {
+    const x = Math.random() * 5 - 2.5, y = Math.random() * 2.9 - 2.1;
+    if ((Math.abs(x) < 0.95 && y > -1) || (Math.abs(x) < 1.75 && y > -0.6)) continue;
+    if (out.some((o) => Math.abs(o.x - x) < 1.02 && Math.abs(o.y - y) < 0.42)) continue;
+    out.push({ x, y, s: 0.85 + Math.random() * 0.3, a: -0.23 + (Math.random() - 0.5) * 0.24, t: out.length ? Math.random() : 0, q: Math.random() });
+  }
+  return out;
+}
+// Compara dois momentos e inicia o salto dos planetas que receberam uma fatia grande dos Helldivers.
+function detectJumps(before, after) {
+  const now = performance.now();
+  const total = (m) => { let s = 0; for (const p of m.values()) s += p.players; return s || 1; };
+  const A = total(before), B = total(after), was = (i) => before.get(i)?.players || 0;
+  // Reprodução rápida passa por vários saltos por segundo: só os maiores aparecem
+  const share = HIST.on && HIST.speed >= 86400 ? 0.2 : 0.05;
+  const up = [...after.values()].map((p) => ({ p, gain: p.players - was(p.i) }))
+    .filter(({ p, gain }) => p.i !== 0 && gain >= 2500 && gain >= was(p.i) * 0.5 && p.players / B - was(p.i) / A >= share).sort((a, b) => b.gain - a.gain);
+  if (!up.length) return false;
+  const free = now - JUMP.last >= JT.every;
+  let started = false;
+  for (const { p, gain } of up) {
+    const same = JUMP.list.find((g) => g.to === p.i && now < g.end);
+    if (same) { same.end = Math.max(same.end, Math.min(now + same.hold, same.t0 + 9000)); started = true; continue; }
+    if (!free || JUMP.list.length >= JT.max) continue;
+    const hold = !HIST.on || HIST.speed < 86400 ? 4000 : HIST.speed === 86400 ? 2500 : 1500;
+    JUMP.list.push({ to: p.i, ships: jumpSpots(JT.n), t0: now, hold, end: now + JT.spread + hold });
+    JUMP.last = now; started = true;
+    const txt = `+${fmt.format(gain)} Helldivers para ${p.name.toUpperCase()}`;
+    if (HIST.on) histFeed([{ icon: 'rocket', f: 1, text: 'Salto em massa: ' + txt }]);
+    else toast('Salto em massa', txt, p.i, FACTIONS[1].color, 1);
+  }
+  return started;
+}
+// Ao vivo os jogadores chegam aos poucos: compara com a situação de até 10 minutos atrás.
+function liveJumps(planets) {
+  JUMP.snap = JUMP.snap.filter((s) => S.fetchedAt - s.at < 600e3);
+  if (JUMP.snap.length && detectJumps(JUMP.snap[0].planets, planets)) JUMP.snap = [];
+  JUMP.snap.push({ at: S.fetchedAt, planets });
+}
+const jumpShow = (g, t) => Math.max(0, Math.min(1, (t - g.t0) / 300, (g.end + JT.leave + JT.warp - t) / 300));
+function drawJumps(t, pr) {
+  JUMP.list = JUMP.list.filter((g) => t < g.end + JT.leave + JT.warp);
+  if (!JUMP.list.length) return;
+  const L = Math.max(30, Math.min(64, pr * 3.2)), ships = jumpShips();
+  const im = ships.findLast((v) => v.px >= L * 1.15 * DPR) || ships[0];
+  for (const g of JUMP.list) {
+    const p = S.planets.get(g.to); if (!p) continue;
+    const [px, py] = toScreen(p.x, p.y);
+    ctx.imageSmoothingQuality = 'high';
+    for (const v of g.ships) {
+      // w vai de 1 (em warp) a 0 (parado); chega por trás e sai para a frente
+      const i = (t - g.t0 - v.t * JT.spread) / JT.warp, o = (t - g.end - v.q * JT.leave) / JT.warp;
+      if (i <= 0 || o >= 1) continue;
+      const w = i < 1 ? (1 - i) ** 3 : o > 0 ? o ** 3 : 0, way = i < 1 ? -1 : 1, size = L * v.s;
+      ctx.save(); ctx.translate(px + v.x * L, py + v.y * L + (reduce ? 0 : Math.sin(t / 900 + v.q * 6) * 0.8)); ctx.rotate(v.a);
+      ctx.globalAlpha = 1 - w;
+      const ww = size * im.w * (reduce ? 1 : 1 + w * 4), hh = size * im.h * (reduce ? 1 : 1 - w * 0.6);
+      ctx.drawImage(im.cv, (reduce ? 0 : way * w * size * 3.5) - ww / 2, -hh / 2, ww, hh);
+      ctx.restore();
+    }
   }
 }
 
@@ -1306,7 +1418,7 @@ cv.addEventListener('pointermove', (e) => {
     ${ic('flag')}
     Controle: <span style="color:${ctl.color}">${fic(p.owner)}${esc(ctl.name)}</span><br>
     ${p.lib != null ? `${p.kind === 'defesa' ? 'Defesa' : 'Libertação'}: <b style="display:inline;color:${faction(p.enemy).color}">${pct(p.lib)}</b><br>` : ''}
-    ${ic('helmet')}Helldivers: ${fmt.format(p.players)}${p.gloom ? `<br><span style="color:#d6a531">${GLOOM_NAME[p.gloom]}</span>` : ''}${p.void ? '<br><span style="color:#b07dff">Envolvido pelo Void</span>' : ''}${p.gate ? '<br><span style="color:#b07dff">Portal para o Void</span>' : ''}${p.exo ? `<br><span style="color:#7cc8ff">Exotempestade classe ${p.exo}</span>` : ''}${p.subs.length ? `<br>${sic(p.subs[0])}<span style="color:${FACTIONS[p.subs[0].f].color}">${p.subs.map((sf) => esc(sf.name)).join(', ')}</span>` : ''}`;
+    ${ic('helmet')}Helldivers: ${fmt.format(p.players)}${alliesOf(p).map((a) => `<br><span style="color:${a.color}">${esc(a.name)}</span>${a === DSS ? dssActions().filter((v) => v.on).map((v) => `<br><span style="color:${v.color}">${esc(v.name)}: ${esc(v.text.toLowerCase())}</span>`).join('') : ''}`).join('')}${p.gloom ? `<br><span style="color:#d6a531">${GLOOM_NAME[p.gloom]}</span>` : ''}${p.void ? '<br><span style="color:#b07dff">Envolvido pelo Void</span>' : ''}${p.gate ? '<br><span style="color:#b07dff">Portal para o Void</span>' : ''}${p.exo ? `<br><span style="color:#7cc8ff">Exotempestade classe ${p.exo}</span>` : ''}${p.subs.length ? `<br>${sic(p.subs[0])}<span style="color:${FACTIONS[p.subs[0].f].color}">${p.subs.map((sf) => esc(sf.name)).join(', ')}</span>` : ''}`;
   tip.hidden = false;
   const tw = tip.offsetWidth, th = tip.offsetHeight;
   tip.style.left = Math.min(sx + 16, W - tw - 8) + 'px'; tip.style.top = Math.min(sy + 16, H - th - 8) + 'px';
@@ -1411,6 +1523,7 @@ async function start() {
     await Promise.all([loadAssign().catch(() => {}), loadNews().catch(() => {})]);
     await loadStatus();
     loadSummary().catch(() => {});
+    loadStation().catch(() => {});
     setLive(true);
   } catch (e) {
     setLive(false, e.message);
@@ -1420,6 +1533,7 @@ async function start() {
   every(loadStatus, POLL.status);
   every(async () => { S.assignAt = Date.now(); await loadAssign(); }, POLL.assign);
   every(loadNews, POLL.news);
+  every(() => loadStation().catch(() => {}), POLL.assign); // sem as ações da DSS o mapa continua valendo
   every(loadSummary, POLL.summary);
   every(async () => { await loadInfo(); }, POLL.info);
 }
@@ -1469,7 +1583,7 @@ function histPlanets() {
     const un = (st.u || []).map((n) => String(n).toUpperCase());
     const p = { i, sector: sectorOf.get(i), x: st.X, y: st.Y, name: pname(i), meta: P[i] || null, owner, health: st.h ?? maxh, maxHealth: maxh,
       players: typeof st.p === 'number' ? st.p : 0, regen: 0, waypoints: way, campaign, event, kind, enemy, lib, regions: [], effects: 0, subs, flash: 0, rate: null,
-      gloom: +st.g || 0, void: +st.o === 4 || un.includes('THE VOID') || un.includes('SIDEBOARD VOID'), gate: un.includes('VOID GATEWAY'), exo: +st.o > 0 && +st.o < 4 ? +st.o : 0 };
+      gloom: +st.g || 0, void: +st.o === 4 || un.includes('THE VOID') || un.includes('SIDEBOARD VOID'), gate: un.includes('VOID GATEWAY'), exo: +st.o > 0 && +st.o < 4 ? +st.o : 0, seaf: un.includes('HEAVY SEAF PRESENCE') };
     planets.set(i, p);
     if (st.d === 'DSS Here') dss.push({ planetIndex: i });
   }
@@ -1540,7 +1654,9 @@ function histSeek(t, jumped) {
     for (const ev of D.events) if (ev[0] > lo && ev[0] <= idx) for (const l of ev[3]) { const c = histCaption(l); if (c) caps.push(c); }
     histFeed(caps.slice(-6), jumped || idx < from);
     HIST.idx = idx;
+    const before = S.planets;
     S.planets = histPlanets();
+    if (jumped || idx < from) JUMP.list = []; else detectJumps(before, S.planets);
     S.fronts = [...S.planets.values()].filter((p) => p.campaign);
     S.moPlanets = new Set();
     SEC.key = null; buildSectors(); sectorStates();
@@ -1580,7 +1696,7 @@ async function histOpen() {
 }
 function histClose() {
   if (!HIST.on) return;
-  HIST.on = false; HIST.playing = false; document.body.classList.remove('hist');
+  HIST.on = false; HIST.playing = false; JUMP.list = []; document.body.classList.remove('hist');
   $('histBar').hidden = true; $('histStamp').hidden = true; $('histFeed').hidden = true;
   setPlay(false); setLive(true);
   if (S.status && S.info) build(S.status);
