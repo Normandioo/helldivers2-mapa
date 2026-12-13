@@ -25,6 +25,8 @@ window.IC = {
   leaf: '<path d="M5 19c0-9 5-14 14-14 0 9-5 14-14 14z"/><path d="M5 19l8-8"/>',
   regen: '<path d="M20 12a8 8 0 01-14 5.3M4 12A8 8 0 0118 6.7"/><path d="M18 3v4h-4M6 21v-4h4"/>',
   spark: '<path d="M12 3l2 7 7 2-7 2-2 7-2-7-7-2 7-2z"/>',
+  city: '<path d="M3 21h18M5 21V9h5v12M10 21V3h9v18M7 12h1M7 16h1M13 7h3M13 11h3M13 15h3"/>',
+  factory: '<path d="M3 21h18M4 21V10l5 3v-3l5 3v-3l5 3v8M16 13V3h3v13M7 17h2M12 17h2"/>',
   pin: '<path d="M12 21s-7-6.5-7-11.5a7 7 0 0114 0C19 14.5 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/>',
   check: '<path d="M4 12l5 5L20 6"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',

@@ -48,6 +48,17 @@ Object.assign(SUBICONS, {
   SEAF: WIKI_URL + 'Heavy_SEAF_Presence_Icon.svg',
 });
 
+// Ícones do próprio jogo para cidades, fábricas, campanhas e condições do planeta (helldivers.wiki.gg).
+Object.assign(SUBICONS, {
+  City: WIKI_URL + 'Megacity_Icon.svg',
+  Factory: WIKI_URL + 'Automaton_Megafactory_Icon.svg',
+  Lib: WIKI_URL + 'Liberation_Campaign_Icon.svg',
+  Def: WIKI_URL + 'Defense_Campaign_Icon.svg',
+  ...Object.fromEntries(Object.entries({ acid_storms: 'Acid_Storms', blizzards: 'Blizzards', extreme_cold: 'Extreme_Cold', intense_heat: 'Intense_Heat', ion_storms: 'Ion_Storms',
+    meteor_storm: 'Meteor_Storms', meteor_storms: 'Meteor_Storms', rainstorms: 'Rainstorms', sandstorms: 'Sandstorms', thick_fog: 'Thick_Fog', tremors: 'Tremors', volcanic_activity: 'Volcanic_Activity' })
+    .map(([k, n]) => ['env_' + k, WIKI_URL + n + '_Environmental_Condition_Icon.svg'])),
+});
+
 // Baixa uma imagem e devolve como endereço data:, pronto para a interface.
 async function getImage(url) {
   const r = await fetch(url, { signal: AbortSignal.timeout(15000), headers: { 'User-Agent': 'helldivers-mapa' } });

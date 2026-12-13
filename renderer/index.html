@@ -16,8 +16,10 @@
     <div id="toasts"></div>
     <div id="histStamp" hidden><b id="hsDay"></b><span id="hsDate"></span><small id="hsMo"></small></div>
     <div id="histFeed" hidden></div>
-    <div id="vHead"><b id="vDay"></b><span id="vDate"></span><div id="vLegend"></div></div>
+    <div id="vHead"><b id="vDay"></b><span id="vDate"></span><div id="vLegend"></div><div id="rTitulo"></div></div>
     <div id="vFoot" class="empty"><b id="vTitle"></b><span id="vSub"></span></div>
+    <div id="rPainel"></div>
+    <div id="rCartao" hidden></div>
     <div id="videoHint" hidden>Modo vídeo · Esc para sair</div>
   </div>
 
@@ -85,6 +87,8 @@
     </section>
   </aside>
 
+  <aside id="rot" hidden></aside>
+
   <div id="histBar" hidden>
     <button id="hBack" class="key sq" title="Voltar 1 dia (←)"><i data-ic="back"></i></button>
     <button id="hPlay" class="key sq play" title="Reproduzir (espaço)"><i data-ic="play"></i></button>
@@ -100,6 +104,7 @@
     <input id="hDate" type="date" class="key" title="Ir para a data">
     <button id="hVideo" class="key"><kbd>V</kbd><i data-ic="video"></i>Modo vídeo</button>
     <button id="hVert" class="key" title="Modo vídeo em pé, para Shorts, Reels e TikTok (Shift+V)">Em pé</button>
+    <button class="key" data-rot title="Cenas e cartões do vídeo em pé (R)">Roteiro</button>
     <button id="hExit" class="key"><i data-ic="close"></i>Ao vivo</button>
   </div>
 
@@ -108,6 +113,7 @@
     <button class="key" data-open="despachos"><kbd>D</kbd><i data-ic="radio"></i>Despachos <span id="newsCount"></span></button>
     <button class="key" data-open="estatisticas"><kbd>E</kbd><i data-ic="chart"></i>Estatísticas</button>
     <button class="key" id="histOpen"><kbd>H</kbd><i data-ic="history"></i>Histórico</button>
+    <button class="key" data-rot><kbd>R</kbd>Roteiro</button>
     <span class="sep"></span>
     <label class="searchBox"><i data-ic="search"></i><input id="search" type="search" placeholder="Buscar" autocomplete="off" list="planetList"></label>
     <datalist id="planetList"></datalist>

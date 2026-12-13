@@ -182,6 +182,41 @@ function setLive(ok, msg) {
   }
 }
 
+/* ================= Cidades, assentamentos e megafábricas ================= */
+const TAMANHOS = ['Assentamento', 'Vila', 'Cidade', 'Megacidade'];
+function cidades(p) {
+  return (S.info?.planetRegions || []).filter((r) => r.planetIndex === p.i).sort((a, b) => b.regionSize - a.regionSize).map((r) => {
+    const v = window.HD_REGIONS?.[r.settingsHash], fabrica = Array.isArray(v);
+    return { nome: (fabrica ? v[0] : v) || 'Região ' + (r.regionIndex + 1), tipo: fabrica ? 'Megafábrica' : TAMANHOS[r.regionSize] || 'Região',
+      icone: fabrica ? 'factory' : 'city', agora: p.regions.find((x) => x.regionIndex === r.regionIndex) };
+  });
+}
+
+/* Barra como a do jogo: progresso em azul, tempo gasto da defesa em listras e as cidades no ponto em que abrem.
+   A posição de cada cidade é 1 - availabilityFactor, a mesma do mapa de guerra. */
+function barraJogo(p) {
+  const def = p.kind === 'defesa', cor = faction(p.enemy).color, lib = libDe(p), ev = p.event;
+  let nosso = null, deles = null, tempo = null, ganha = null;
+  if (!HIST.on && def && ev?.startTime) {
+    const total = ev.expireTime - ev.startTime, resta = ev.expireTime - warNow();
+    tempo = Math.max(0, Math.min(1, 1 - resta / total)); deles = 3600 / total; nosso = p.rate;
+    if (nosso != null) ganha = nosso > 0 && ((1 - lib) / nosso) * 3600 < resta;
+  } else if (!HIST.on && !def) {
+    deles = (p.regen * 3600) / p.maxHealth;
+    if (p.rate != null) { nosso = p.rate + deles; ganha = p.rate > 0; }
+  }
+  const marcas = cidades(p).filter((c) => c.agora).map((c) => {
+    const r = c.agora, x = Math.max(0, Math.min(1, 1 - r.availabilityFactor));
+    return `<b class="${r.isAvailable ? '' : 'fechada'}" style="left:${x * 100}%;color:${faction(r.owner).color}" title="${esc(c.nome)}">${gi(c.icone === 'factory' ? 'Factory' : 'City', faction(r.owner).color, c.icone)}</b>`;
+  }).join('');
+  const linha = (quem, v) => (v == null ? '' : `<span style="color:${FACTIONS[quem].color}">${fic(quem)}${pct(v, 3)}/h</span>`);
+  const ritmos = linha(1, nosso) + linha(p.enemy, deles);
+  return `<div class="jogo" style="--cor:${cor}">
+    <div class="jtopo"><div class="jbar"><i class="trilho${marcas ? '' : ' sem'}"><i class="ini" style="width:${(tempo ?? 1) * 100}%"></i>${lib > 0 ? `<i class="nos" style="width:${lib * 100}%"></i>` : ''}${tempo == null ? '' : `<em style="left:${Math.max(tempo, lib) * 100}%">&#8250;&#8250;&#8250;</em>`}${marcas}</i></div>
+      ${ritmos ? `<div class="jritmo">${ritmos}</div>` : ''}</div>
+    <div class="jsit"><span>${gi(def ? 'Def' : 'Lib', def ? cor : 'var(--se)', def ? 'shield' : 'flag')}${p.lib == null && def ? 'SOB ATAQUE' : pct(lib, 4) + (def ? ' DEFENDIDO' : ' LIBERTADO')}</span>${ganha == null ? '' : `<span class="${ganha ? 'up' : 'down'}">${ic(ganha ? 'check' : 'warn')}${ganha ? 'VENCENDO' : 'PERDENDO'}</span>`}</div></div>`;
+}
+
 /* ================= Modelo ================= */
 function build(prev) {
   const st = S.status, info = S.info;
@@ -366,6 +401,7 @@ for (const [f, n] of [[1, 'humans'], [2, 'terminids'], [3, 'automaton'], [4, 'il
   im.src = FAC_URL + n + '.webp';
 }
 function rerenderIcons() {
+  vLegenda();
   $('frontFilter').querySelectorAll('button').forEach((b) => { const f = +b.dataset.f; if (f) b.innerHTML = fic(f) + FILTERS.find((x) => x[0] === f)[1]; });
   if (!S.planets.size) return;
   renderHeader(); renderFronts(); renderMO(); renderStats();
@@ -547,16 +583,14 @@ function renderDetail() {
   const env = (m[3] || []).map((e) => `<span class="tag">${ic(ENV_ICON[e] || 'warn')}${esc(ENV_PT[e] || window.HD_ENV?.[e] || e)}</span>`).join('');
   let main = '';
   if (p.lib != null) {
-    main = `<div class="dbig"><b style="color:${en.color}">${pct(p.lib, 3)}</b><span class="muted">${p.kind === 'defesa' ? 'de defesa' : 'libertado'}</span></div>
+    main = p.campaign ? barraJogo(p) : `<div class="dbig"><b style="color:${en.color}">${pct(p.lib, 3)}</b><span class="muted">${p.kind === 'defesa' ? 'de defesa' : 'libertado'}</span></div>
       <div class="bar"><div style="width:${p.lib * 100}%;background:${en.color}"></div></div>
       <div style="margin-top:6px;font-size:13px">${etaText(p)}</div>`;
   } else {
     main = `<div class="dbig"><b style="color:${own.color}">${pct(p.health / p.maxHealth, 1)}</b><span class="muted">integridade</span></div>`;
   }
-  const regs = p.regions.length ? `<div class="dsec">${ic('pin')}Regiões</div><div class="regions">${p.regions.map((r) => {
-    const f = faction(r.owner); const hp = r.max ? r.health / r.max : 1;
-    return `<div><div style="display:flex;justify-content:space-between"><span>${ic('pin')}Região ${r.regionIndex + 1} · ${esc(f.short)}${r.isAvailable ? '' : ' <span class="muted">(bloqueada)</span>'}</span><span class="muted">${ic('helmet')}${fmt.format(r.players)}</span></div><div class="bar"><div style="width:${hp * 100}%;background:${f.color}"></div></div></div>`;
-  }).join('')}</div>` : '';
+  // em batalha as cidades já estão na barra; fora dela, a lista com os nomes
+  const regs = !p.campaign && cidades(p).length ? `<div class="dsec">${ic('city')}Cidades e instalações</div><div class="regions">${cidades(p).map((c) => `<div>${gi(c.icone === 'factory' ? 'Factory' : 'City', '#f1f3f5', c.icone)}${esc(c.nome)} <span class="muted">${c.tipo}</span></div>`).join('')}</div>` : '';
   const stats = (S.summary?.planets_stats || []).find((x) => x.planetIndex === p.i);
   const pst = stats ? `<div class="dsec">${ic('chart')}Estatísticas do planeta</div><dl class="dgrid">
       <div><dt>${ic('flag')}Missões vencidas</dt><dd>${fmtC.format(stats.missionsWon)}</dd></div>
@@ -626,7 +660,7 @@ const wide = () => W > 1100 && !document.body.classList.contains("video");
 const CXf = () => (wide() ? (360 + W - 420) / 2 : W / 2);
 // No vídeo em pé o mapa sobe um pouco: a legenda ocupa a parte de baixo.
 const vert = () => document.body.classList.contains('vert');
-const CY = () => H * (vert() ? 0.41 : 0.5);
+const CY = () => H * 0.5;
 const baseScale = () => (vert() ? W * 0.43 : Math.max(160, wide() ? Math.min(H * 0.42, (W - 780) / 2) : Math.min(W, H) * 0.46));
 const toScreen = (x, y) => [CXf() + (x - view.x) * baseScale() * view.z, CY() - (y - view.y) * baseScale() * view.z];
 const toWorld = (sx, sy) => [(sx - CXf()) / (baseScale() * view.z) + view.x, -(sy - CY()) / (baseScale() * view.z) + view.y];
@@ -902,14 +936,17 @@ function keyPlanets(ps) {
   return (p) => view.z > 4.5 || S.moPlanets.has(p.i) || !!p.event || S.selected === p.i || S.hover === p.i || p.players >= min;
 }
 // Marcadores no estilo do mapa do jogo: hexágono da missão em cima, inimigos à direita e aliados à esquerda
+const BADGES = []; // selos arrastáveis desenhados neste quadro
 function drawBadges(ps, pr, key, t) {
   const R = Math.max(11, Math.min(22, pr * 1.25)), near = view.z > 1.4, Rs = Math.max(10, Math.min(21, pr * 1.2));
   const acts = dssActions().filter((a) => a.on);
   const dss = []; // área do selo da DSS, para nenhum nome passar por cima
+  BADGES.length = 0;
   for (const p of ps) {
-    const jump = JUMP.list.find((g) => g.to === p.i), seen = key(p) || near;
-    const left = alliesOf(p).filter((a) => a === DSS || (seen && !p.void)).map((a) => [a.color, subTinted(a.key, '#ffffff'), 1]);
-    if (jump) left.push(['#ffe800', subTinted('Helldiver', '#ffe800'), jumpShow(jump, t)]);
+    const jump = JUMP.list.find((g) => g.to === p.i) || JUMP.fixos.find((g) => g.to === p.i), seen = key(p) || near;
+    const saiu = (k) => vert() && ROT.movs.some((m) => m.origem === p.i && m.k === k);
+    const left = alliesOf(p).filter((a) => (a === DSS || (seen && !p.void)) && !saiu(a.key)).map((a) => [a.color, subTinted(a.key, '#ffffff'), 1, a.key]);
+    if (jump && !saiu('Helldiver')) left.push(['#ffe800', subTinted('Helldiver', '#ffe800'), jumpShow(jump, t), 'Helldiver']);
     if (!left.length && ((!p.campaign && !p.subs.length) || p.void)) continue;
     const [x, y] = toScreen(p.x, p.y);
     if (x < -60 || y < -60 || x > W + 60 || y > H + 60) continue;
@@ -925,15 +962,18 @@ function drawBadges(ps, pr, key, t) {
       const im = icImg(p.event || p.kind === 'defesa' ? 'shield' : 'target', '#14161a');
       if (im) ctx.drawImage(im, hx - R * 0.7, hy - R * 0.7, R * 1.4, R * 1.4);
     }
-    const nb = !p.void && !tag && (key(p) || (near && p.campaign)) ? Math.min(3, p.subs.length) : 0;
+    const subs = p.subs.filter((sf) => !saiu(sf.key));
+    const nb = !p.void && !tag && (key(p) || (near && p.campaign)) ? Math.min(3, subs.length) : 0;
     const dist = r + Rs + 5, step = 2 * Math.asin(Math.min(1, Rs * 1.06 / dist)); // lado a lado em volta do planeta, sem cobrir o arco de libertação
     for (let k = 0; k < nb; k++) {
-      const sf = p.subs[k], a = (k - (nb - 1) / 2) * step;
+      const sf = subs[k], a = (k - (nb - 1) / 2) * step;
+      BADGES.push({ x: x + Math.cos(a) * dist, y: y + Math.sin(a) * dist, r: Rs, i: p.i, k: sf.key });
       ctx.shadowBlur = 5;
       drawSeal(x + Math.cos(a) * dist, y + Math.sin(a) * dist, Rs, FACTIONS[sf.f].color, subTinted(sf.key, '#ffffff') || subTinted('fac' + sf.f, '#ffffff', FAC_IMG[sf.f]), undefined, sf.key, t);
     }
-    left.forEach(([color, img, alpha], k) => {
+    left.forEach(([color, img, alpha, chave], k) => {
       const a = Math.PI - (k - (left.length - 1) / 2) * step, sx = x + Math.cos(a) * dist, sy = y + Math.sin(a) * dist;
+      if (chave) BADGES.push({ x: sx, y: sy, r: Rs, i: p.i, k: chave });
       if (color === DSS.color) dss.push([sx - Rs, sy - Rs, sx + Rs, sy + Rs]);
       ctx.globalAlpha = alpha; ctx.shadowBlur = 5; drawSeal(sx, sy, Rs, color, img);
       // ações ativas da DSS: mini-selos preenchidos, grudados por fora do selo dela
@@ -1401,6 +1441,7 @@ function drawFrame(t) {
       ctx.strokeText(sub, x, ly + 14); ctx.fillStyle = faction(p.enemy).color; ctx.fillText(sub, x, ly + 14);
     }
   }
+  fx('movimentos', () => { frotasDosMovs(t); drawMovs(t); });
   fx('saltos', () => drawJumps(t, pr));
   fx('selos', () => { for (const c of document.querySelectorAll('.seal canvas')) { const g = c.getContext('2d'); g.clearRect(0, 0, 96, 96); sealAnim(g, c.dataset.anim, 48, 48, 48, t); } });
 }
@@ -1496,7 +1537,7 @@ paintSom();
 /* ================= Saltos em massa dos Super Destroyers ================= */
 // Cada grupo: sete navios chegam em warp em volta do planeta, em pontos e momentos sorteados, e saem do mesmo jeito.
 // Os tempos são de relógio, não da reprodução, para o salto ficar legível em qualquer velocidade.
-const JUMP = { list: [], last: -1e9, ship: null, snap: [] };
+const JUMP = { list: [], fixos: [], movs: [], last: -1e9, ship: null, snap: [] };
 const JT = { n: 7, spread: 1500, warp: 260, leave: 700, max: 2, every: 2500 };
 // Super Destroyer visto de cima, com as proporções do modelo do jogo (919 x 360, proa para a direita)
 function jumpShips() {
@@ -1567,22 +1608,33 @@ function liveJumps(planets) {
   if (JUMP.snap.length && detectJumps(JUMP.snap[0].planets, planets)) JUMP.snap = [];
   JUMP.snap.push({ at: S.fetchedAt, planets });
 }
+// Ao vivo, os três planetas com mais Helldivers ficam com Super Destroyers em cima. Sem som, para não estourar ao abrir.
+function frotasFixas() {
+  if (HIST.on) { JUMP.fixos = []; return; }
+  const t = performance.now(), top = [...S.planets.values()].filter((p) => p.i !== 0 && p.players > 0).sort((a, b) => b.players - a.players).slice(0, 3).map((p) => p.i);
+  for (const g of JUMP.fixos) if (!top.includes(g.to)) g.end = Math.min(g.end, t);
+  for (const i of top) if (!JUMP.fixos.some((g) => g.to === i && g.end === Infinity)) JUMP.fixos.push({ to: i, ships: jumpSpots(4), t0: t, spread: 800, end: Infinity, left: true, escala: 0.65 });
+}
+setInterval(frotasFixas, 1000);
 const jumpShow = (g, t) => Math.max(0, Math.min(1, (t - g.t0) / 300, (g.end + JT.leave + JT.warp - t) / 300));
 function drawJumps(t, pr) {
-  JUMP.list = JUMP.list.filter((g) => t < g.end + JT.leave + JT.warp);
-  if (!JUMP.list.length) return;
+  const vivo = (g) => t < g.end + JT.leave + JT.warp;
+  JUMP.list = JUMP.list.filter(vivo); JUMP.fixos = JUMP.fixos.filter(vivo); JUMP.movs = JUMP.movs.filter(vivo);
+  // um salto de verdade no planeta toma o lugar da frota fixa, e Helldivers arrastados dali levam a frota junto
+  const fixos = JUMP.fixos.filter((g) => !JUMP.list.some((v) => v.to === g.to) && !(vert() && ROT.movs.some((m) => m.origem === g.to && m.k === 'Helldiver')));
+  if (!JUMP.list.length && !fixos.length && !JUMP.movs.length) return;
   const L = Math.max(30, Math.min(64, pr * 3.2)), ships = jumpShips();
   const im = ships.findLast((v) => v.px >= L * 1.15 * DPR) || ships[0];
-  for (const g of JUMP.list) {
-    const p = S.planets.get(g.to); if (!p) continue;
+  for (const g of [...fixos, ...JUMP.list, ...JUMP.movs]) {
+    const p = g.at ? { x: g.at[0], y: g.at[1] } : S.planets.get(g.to); if (!p) continue;
     if (t >= g.end && !g.left) { g.left = true; jumpSound(g.ships.map((v, k) => [v.q * JT.leave / 1000, jumpFar(k)]), true); }
     const [px, py] = toScreen(p.x, p.y);
     ctx.imageSmoothingQuality = 'high';
     for (const v of g.ships) {
       // w vai de 1 (em warp) a 0 (parado); chega por trás e sai para a frente
-      const i = (t - g.t0 - v.t * JT.spread) / JT.warp, o = (t - g.end - v.q * JT.leave) / JT.warp;
+      const i = (t - g.t0 - v.t * (g.spread ?? JT.spread)) / JT.warp, o = (t - g.end - v.q * JT.leave) / JT.warp;
       if (i <= 0 || o >= 1) continue;
-      const w = i < 1 ? (1 - i) ** 3 : o > 0 ? o ** 3 : 0, way = i < 1 ? -1 : 1, size = L * v.s;
+      const w = i < 1 ? (1 - i) ** 3 : o > 0 ? o ** 3 : 0, way = i < 1 ? -1 : 1, size = L * v.s * (g.escala ?? 1);
       ctx.save(); ctx.translate(px + v.x * L, py + v.y * L + (reduce ? 0 : Math.sin(t / 900 + v.q * 6) * 0.8)); ctx.rotate(v.a);
       ctx.globalAlpha = 1 - w;
       const ww = size * im.w * (reduce ? 1 : 1 + w * 4), hh = size * im.h * (reduce ? 1 : 1 - w * 0.6);
@@ -1967,7 +2019,8 @@ function paintVert() {
   $('vDay').textContent = 'DIA ' + (Math.floor((t - DAY1) / 86400) + 1);
   $('vDate').textContent = histFmt.format(new Date(t * 1000)).replace(/ de /g, ' ').replace('.', '').toUpperCase();
 }
-$('vLegend').innerHTML = Object.values(FACTIONS).map((f) => `<span style="border-color:${f.color}">${f.name}</span>`).join('');
+function vLegenda() { $('vLegend').innerHTML = Object.entries(FACTIONS).map(([n, f]) => `<span style="color:${f.color}">${fic(+n)}${f.name}</span>`).join(''); }
+vLegenda();
 setInterval(paintVert, 250);
 function toggleVideo(force, tall = false) {
   // apertar a outra tecla com o vídeo aberto troca o formato em vez de sair
@@ -1983,11 +2036,372 @@ window.addEventListener('keydown', (e) => {
   if (k === 'h') { HIST.on ? histClose() : histOpen(); }
   else if (k === 'v') toggleVideo(undefined, e.shiftKey);
   else if (k === 'x') MARKS.clear();
-  else if (k === 'escape' && document.body.classList.contains('video')) toggleVideo(false);
+  else if (k === 'escape' && document.body.classList.contains('video') && !tocando) toggleVideo(false);
   else if (HIST.on && e.key === ' ') { e.preventDefault(); $('hPlay').click(); }
   else if (HIST.on && e.key === 'ArrowRight') histSeek(HIST.t + (e.shiftKey ? 7 : 1) * 86400, true);
   else if (HIST.on && e.key === 'ArrowLeft') histSeek(HIST.t - (e.shiftKey ? 7 : 1) * 86400, true);
 });
+
+/* ================= Roteiro do vídeo em pé: cenas, cartões e painel compacto ================= */
+const ROT_KEY = 'hd-roteiro-v1';
+const CARTOES = { '': 'Sem cartão', despacho: 'Despacho', exito: 'Êxito', falha: 'Falha', alerta: 'Alerta', opcao: 'Opções', planeta: 'Planeta', ordem: 'Ordem Principal', dss: 'DSS' };
+const ESTADOS = { andamento: 'Em andamento', exito: 'Êxito', falha: 'Fracasso' };
+const ROT = { titulo: '', fase: '', estado: 'andamento', tipo: '', texto: '', painel: false, planeta: null, movs: [], base: 98, cenas: [], atual: -1, ...loadJSON(ROT_KEY, {}) };
+ROT.atual = -1;
+// cenas salvas antes guardavam "subs" (selo parado no destino) e não tinham duração
+function converte(o) {
+  if (o.subs) o.movs = o.subs.map((m) => ({ id: m.id, k: m.k, origem: m.origem, de: m.de || [m.x, m.y], para: [m.x, m.y], quando: 1.5, leva: 2, etiqueta: true }));
+  o.movs ||= []; delete o.subs;
+}
+converte(ROT); ROT.cenas.forEach((o) => { converte(o); o.dur ||= 5; });
+let camTween = null;
+let relogio = null; // início da cena em andamento; null = editando, tudo parado no destino
+const inicio = new Map(); // movimento -> de onde sai nesta cena (onde a cena anterior o deixou)
+let tocando = false, proxima = 0;
+
+const rotSave = () => saveJSON(ROT_KEY, ROT);
+// *palavra* vira destaque amarelo
+const destaque = (s) => esc(s).replace(/\*([^*\n]+)\*/g, '<b>$1</b>');
+const libDe = (p) => p.lib ?? (p.owner === 1 ? 1 : 0);
+// ícone do jogo, baixado na hora; sem internet, fica o desenho do app
+const gi = (k, cor, reserva) => (!SUBICON[k] ? ic(reserva)
+  : k.startsWith('env_') ? `<img class="ic env" src="${SUBICON[k].src}" alt="">` // têm fundo próprio: como máscara virariam uma bola
+  : sic({ key: k, color: cor, name: '' }));
+const barra = (p, rotulo = p.name, icone = '') => {
+  // o arquivo do histórico não registra o andamento das defesas
+  if (p.kind === 'defesa' && p.lib == null) return `<div class="pbar"><div><span>${icone}${esc(rotulo)}</span><em>SOB ATAQUE</em></div></div>`;
+  const v = libDe(p), cor = faction(p.kind === 'defesa' || v < 1 ? 1 : p.owner).color;
+  return `<div class="pbar"><div><span>${icone}${esc(rotulo)}</span><em>${pct(v, 0)}</em></div><i><i style="width:${v * 100}%;background:${cor}"></i></i></div>`;
+};
+
+function painelHtml() {
+  const ps = [...MARKS.keys()].map((i) => S.planets.get(i)).filter(Boolean).slice(0, 2);
+  const byF = { 2: 0, 3: 0, 4: 0 };
+  for (const p of S.planets.values()) if (p.campaign && byF[p.enemy] != null) byF[p.enemy] += p.players;
+  const total = byF[2] + byF[3] + byF[4];
+  const dist = total ? `<div class="dist">${[2, 3, 4].map((f) => `<i style="width:${(byF[f] / total) * 100}%;background:${FACTIONS[f].color}"></i>`).join('')}</div>
+    <div class="distn">${[2, 3, 4].map((f) => `<span style="color:${FACTIONS[f].color}">${fic(f)}${pct(byF[f] / total, 0)}</span>`).join('')}<small>${ic('helmet')}Helldivers</small></div>` : '';
+  return ps.map((p) => barra(p, p.kind === 'defesa' ? p.name + ' (defesa)' : p.name, fic(p.campaign ? p.enemy : p.owner))).join('') + dist;
+}
+
+const dado = (rotulo, valor, cor, icone) => `<div><dt>${icone ? ic(icone) : ''}${rotulo}</dt><dd${cor ? ` style="color:${cor}"` : ''}>${valor}</dd></div>`;
+function planetaHtml(corpo) {
+  const p = S.planets.get(ROT.planeta); if (!p) return '';
+  const m = p.meta || [], alvo = p.campaign ? p.enemy : p.owner, quem = faction(alvo), dono = faction(p.owner);
+  const stats = HIST.on ? null : (S.summary?.planets_stats || []).find((x) => x.planetIndex === p.i);
+  const extras = [...p.subs.map((sf) => [FACTIONS[sf.f].color, sic(sf) + esc(sf.name)]), ...alliesOf(p).map((v) => [v.color, sic(v) + esc(v === DSS ? 'DSS em órbita' : v.name)])];
+  if (p.gloom) extras.push(['#f0c860', ic('fog') + GLOOM_NAME[p.gloom]]);
+  if (p.void) extras.push(['#c8a6ff', ic('planet') + 'Envolvido pelo Void']);
+  if (p.exo) extras.push(['#9fd6ff', ic('ion') + 'Exotempestade classe ' + p.exo]);
+  if (S.moPlanets.has(p.i)) extras.push(['var(--acc)', ic('target') + 'Alvo da Ordem Principal']);
+  // sem batalha no planeta não há barra: só a contagem das cidades e fábricas
+  if (!p.campaign) for (const tipo of new Set(cidades(p).map((c) => c.tipo))) {
+    const n = cidades(p).filter((c) => c.tipo === tipo);
+    extras.push(['#f1f3f5', gi(n[0].icone === 'factory' ? 'Factory' : 'City', '#f1f3f5', n[0].icone) + n.length + ' × ' + tipo]);
+  }
+  return `<h3 style="color:${quem.color}">${fic(alvo)}${esc(p.name)}</h3>
+    <small>${ic('sector')}Setor ${esc(m[1] || '—')}${m[2] ? ' &nbsp; ' + ic('leaf') + esc(window.HD_BIOMES?.[m[2]] || m[2]) : ''}</small>
+    ${p.campaign ? barraJogo(p) : ''}
+    <dl>${dado('Controle', fic(p.owner) + esc(dono.name), dono.color, 'flag')}${p.campaign && quem !== dono ? dado('Frente', fic(alvo) + esc(quem.name), quem.color, 'attack') : ''}
+      ${dado('Helldivers', fmt.format(p.players), '', 'helmet')}
+      ${!HIST.on && p.event ? dado('Acaba em', dur(p.event.expireTime - warNow()), '', 'hourglass') : ''}
+      ${stats ? dado('Sucesso', stats.missionSuccessRate + '%', '', 'percent') + dado('Nossas baixas', fmtC.format(stats.deaths), '', 'skull') + dado('Inimigos mortos', fmtC.format(stats.bugKills + stats.automatonKills + stats.illuminateKills), '', 'crosshair') : ''}</dl>
+    ${extras.length ? `<div class="tags">${extras.map(([cor, h]) => `<span style="color:${cor}">${h}</span>`).join('')}</div>` : ''}
+    ${(m[3] || []).length ? `<div class="tags">${m[3].map((e) => `<span>${gi('env_' + e, '#f1f3f5', ENV_ICON[e] || 'warn')}${esc(ENV_PT[e] || window.HD_ENV?.[e] || e)}</span>`).join('')}</div>` : ''}${corpo}`;
+}
+function dssHtml(corpo) {
+  const i = ((HIST.on && HIST.status) || S.status)?.spaceStations?.[0]?.planetIndex, p = S.planets.get(i);
+  const acoes = dssActions().map((v) => `<div class="acao${v.on ? ' on' : ''}">${sic(v)}<div><b>${esc(v.name)}</b><em>${esc(v.text)}</em>${v.on ? `<p>${richText(v.desc)}</p>` : ''}</div></div>`).join('');
+  return `<h3 style="color:${DSS.color}">${sic(DSS)}DSS</h3><small>Estação Espacial da Democracia</small>
+    <dl>${dado('Em órbita de', p ? esc(p.name) : 'Posição desconhecida', '', 'planet')}${p?.meta?.[1] ? dado('Setor', esc(p.meta[1]), '', 'sector') : ''}</dl>
+    ${acoes || '<small>As ações da DSS só existem ao vivo.</small>'}${corpo}`;
+}
+
+function cartaoHtml() {
+  const linhas = ROT.texto.split('\n').map((l) => l.trim()).filter(Boolean);
+  const corpo = linhas.length ? `<p>${linhas.map(destaque).join('<br>')}</p>` : '';
+  if (ROT.tipo === 'opcao') return linhas.map((l, i) => `<div class="opc" style="animation-delay:${i * 0.35}s"><small>Opção ${i + 1}</small>${destaque(l)}</div>`).join('');
+  if (ROT.tipo === 'planeta') return planetaHtml(corpo);
+  if (ROT.tipo === 'dss') return dssHtml(corpo);
+  if (ROT.tipo === 'ordem') {
+    // ao vivo aproveita a Ordem Principal já montada no painel; no histórico só existem os títulos
+    const ordem = HIST.on ? esc($('hsMo').textContent) : `<span>${esc($('moBrief').textContent)}</span><ol>${$('moTasks').innerHTML}</ol>`;
+    return `<h3>${ic('target')}Ordem Principal</h3><div class="ordem">${ordem}</div>${corpo}`;
+  }
+  return `<h3>${ic({ despacho: 'news', exito: 'check', falha: 'close', alerta: 'warn' }[ROT.tipo])}${CARTOES[ROT.tipo]}</h3>${corpo}`;
+}
+
+let rotHtml = {}, rotSel = null, cartaoChave = '';
+function put(id, html) { if (rotHtml[id] !== html) { rotHtml[id] = html; $(id).innerHTML = html; } }
+function rotPaint() {
+  // clicar num planeta troca o planeta do cartão
+  if (S.selected !== rotSel) { rotSel = S.selected; if (rotSel != null && ROT.tipo === 'planeta') ROT.planeta = rotSel; }
+  rotData();
+  const temTitulo = !!ROT.titulo.trim();
+  put('rTitulo', temTitulo ? `<b>${esc(ROT.titulo)}</b>${ROT.fase.trim() ? `<span class="${ROT.estado}">${ic({ andamento: 'flag', exito: 'check', falha: 'close' }[ROT.estado])}${esc(ROT.fase)}${ROT.estado === 'andamento' ? '' : ' · ' + ESTADOS[ROT.estado]}</span>` : ''}` : '');
+  document.body.classList.toggle('rtitulo', temTitulo);
+  const painel = ROT.painel ? painelHtml() : '';
+  put('rPainel', painel);
+  document.body.classList.toggle('rpainel', !!painel);
+  $('app').style.setProperty('--base', ROT.base + 'cqh');
+  const c = $('rCartao'), html = ROT.tipo ? cartaoHtml() : '';
+  const chave = ROT.tipo ? ROT.tipo + (ROT.tipo === 'planeta' ? ROT.planeta : '') : '';
+  const troca = chave !== cartaoChave, havia = troca && !c.hidden;
+  if (havia && !reduce) { // a cópia do cartão antigo sai; o de verdade já recebe o novo conteúdo
+    const velho = c.cloneNode(true);
+    velho.classList.add('sai'); velho.style.animation = '';
+    velho.addEventListener('animationend', (e) => { if (e.target === velho) velho.remove(); });
+    c.after(velho);
+  }
+  cartaoChave = chave;
+  put('rCartao', html);
+  c.hidden = !html;
+  c.className = ROT.tipo;
+  document.body.classList.toggle('rcartao', !!html);
+  // cartão alto encolhe até 80% para não cobrir o planeta do centro
+  c.style.scale = '';
+  const alto = c.offsetHeight, livre = $('app').clientHeight * (ROT.base - 57) / 100;
+  if (html && alto > livre) c.style.scale = Math.max(0.75, livre / alto);
+  if (troca && html) { c.style.animation = 'none'; void c.offsetWidth; c.style.animation = ''; c.style.animationDelay = havia ? '.25s' : ''; }
+}
+setInterval(rotPaint, 250);
+
+/* Cenas */
+function cenaAtual() {
+  return { titulo: ROT.titulo, fase: ROT.fase, estado: ROT.estado, tipo: ROT.tipo, texto: ROT.texto, painel: ROT.painel, planeta: ROT.planeta, movs: structuredClone(ROT.movs), dur: ROT.cenas[ROT.atual]?.dur || 5,
+    cam: [view.tx, view.ty, view.tz], t: HIST.on && HIST.data ? HIST.t : null, marcas: [...MARKS.keys()] };
+}
+async function irCena(n) {
+  const c = ROT.cenas[n]; if (!c) return;
+  ROT.atual = n;
+  if (c.texto !== ROT.texto) cartaoChave = null; // mesmo tipo de cartão com outro texto também desliza
+  for (const k of ['titulo', 'fase', 'estado', 'tipo', 'texto', 'painel', 'planeta']) ROT[k] = c[k];
+  ROT.movs = structuredClone(c.movs);
+  inicio.clear();
+  for (const m of ROT.movs) { const antes = ROT.cenas[n - 1]?.movs.find((v) => v.id === m.id); if (antes) inicio.set(m.id, antes.para); }
+  clearTimeout(proxima);
+  relogio = null;
+  rotSel = S.selected;
+  if (c.t && !HIST.on) await histOpen();
+  else if (!c.t && HIST.on) histClose();
+  if (ROT.atual !== n) return; // outra cena foi pedida enquanto o histórico baixava
+  setPlay(false);
+  for (const i of [...MARKS.keys()]) if (!c.marcas.includes(i)) MARKS.delete(i);
+  for (const i of c.marcas) if (!MARKS.has(i)) MARKS.set(i, performance.now());
+  // datas próximas correm junto com a câmera, para as barras e os carimbos animarem; saltos longos cortam direto
+  let t = null;
+  if (c.t && HIST.data) { if (Math.abs(c.t - HIST.t) <= 30 * 86400) t = [HIST.t, c.t]; else histSeek(c.t, true); }
+  camTween = { de: [view.x, view.y, view.z], para: c.cam, t, ini: performance.now(), dur: reduce ? 1 : 1400 };
+  relogio = camTween.ini;
+  if (tocando) proxima = setTimeout(() => (vert() && ROT.atual < ROT.cenas.length - 1 ? irCena(ROT.atual + 1) : tocar(false)), c.dur * 1000);
+  requestAnimationFrame(rotAnda);
+  rotForm(); rotPaint();
+}
+function rotAnda(now) {
+  const a = camTween; if (!a) return;
+  const k = Math.min(1, Math.max(0, (now - a.ini) / a.dur)), e = k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2;
+  const [x, y, z] = a.de, [X, Y, Z] = a.para;
+  view.x = view.tx = x + (X - x) * e; view.y = view.ty = y + (Y - y) * e;
+  view.z = view.tz = z * (Z / z) ** e; // zoom em escala logarítmica: velocidade constante aos olhos
+  if (a.t) histSeek(a.t[0] + (a.t[1] - a.t[0]) * e);
+  if (k < 1) requestAnimationFrame(rotAnda); else camTween = null;
+}
+for (const ev of ['pointerdown', 'wheel']) cv.addEventListener(ev, () => { camTween = null; }, { passive: true });
+
+/* Movimentos: um selo sai de um lugar e vai para outro, num segundo marcado da cena. */
+const SUBLISTA = [...new Set(Object.values(SUBF))];
+const MOVIVEIS = [['Helldiver', 'Helldivers'], ['DSS', 'DSS'], ['SEAF', 'SEAF'], ...SUBLISTA.map((v) => [v.key, v.name])];
+const nomeDe = (k) => MOVIVEIS.find((v) => v[0] === k)?.[1] || k;
+function selo(k) {
+  const sf = SUBLISTA.find((v) => v.key === k);
+  if (sf) return [FACTIONS[sf.f].color, subTinted(k, '#ffffff') || subTinted('fac' + sf.f, '#ffffff', FAC_IMG[sf.f]), k];
+  if (k === 'Helldiver') return ['#ffe800', subTinted(k, '#ffe800')];
+  return [(k === 'DSS' ? DSS : SEAF).color, subTinted(k, '#ffffff')];
+}
+// Posição (no mundo) e quanto do caminho já foi, no instante "seg" da cena
+function onde(m, seg) {
+  const de = inicio.get(m.id) || m.de;
+  const k = Math.max(0, Math.min(1, (seg - m.quando) / Math.max(0.05, m.leva))), e = k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2;
+  return { de, e, x: de[0] + (m.para[0] - de[0]) * e, y: de[1] + (m.para[1] - de[1]) * e };
+}
+const segundos = (t) => (relogio == null ? Infinity : (t - relogio) / 1000);
+function drawMovs(t) {
+  if (!vert()) return;
+  const R = 19;
+  for (const m of ROT.movs) {
+    const v = onde(m, segundos(t)), [cor, img, anim] = selo(m.k), [x, y] = toScreen(v.x, v.y);
+    drawSeal(x, y, R, cor, img, undefined, anim || null, t);
+    if (m.etiqueta) {
+      ctx.font = "700 10px 'Chakra Petch', sans-serif"; ctx.textAlign = 'center';
+      const w = ctx.measureText('ESPECULAÇÃO').width + 8;
+      ctx.fillStyle = '#ffe900'; ctx.fillRect(x - w / 2, y + R + 2, w, 13);
+      ctx.fillStyle = '#0b0c0d'; ctx.fillText('ESPECULAÇÃO', x, y + R + 12);
+    }
+  }
+}
+// Parado, o selo dos Helldivers tem os destróieres em volta; em viagem, eles saem em dobra e voltam na chegada.
+const frotas = new Map(); // movimento -> salto em andamento
+function frotasDosMovs(t) {
+  const seg = segundos(t), quer = new Map();
+  if (vert()) for (const m of ROT.movs) {
+    if (m.k !== 'Helldiver' || arrasto === m) continue;
+    const de = inicio.get(m.id) || m.de, parado = Math.hypot(m.para[0] - de[0], m.para[1] - de[1]) < 1e-6;
+    if (parado || seg >= m.quando + m.leva) quer.set(m.id, m.para);
+    else if (seg < m.quando) quer.set(m.id, de);
+  }
+  for (const [id, g] of frotas) {
+    const at = quer.get(id);
+    if (!JUMP.movs.includes(g)) frotas.delete(id);
+    else if (!at || at[0] !== g.at[0] || at[1] !== g.at[1]) { g.end = Math.min(g.end, t); frotas.delete(id); }
+  }
+  for (const [id, at] of quer) {
+    if (frotas.has(id)) continue;
+    const g = { at: [...at], ships: jumpSpots(JT.n), t0: t, spread: 600, end: Infinity };
+    JUMP.movs.push(g); frotas.set(id, g);
+    jumpSound(g.ships.map((v, k) => [Math.max(0, (v.t * g.spread + JT.warp) / 1000 - 0.45), jumpFar(k)]), false);
+  }
+}
+const noMapa = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
+const movEm = (sx, sy) => ROT.movs.findLast((m) => { const v = onde(m, segundos(performance.now())), [x, y] = toScreen(v.x, v.y); return Math.hypot(sx - x, sy - y) < 22; });
+const novoMov = (k, origem, ponto) => { const m = { id: Date.now(), k, origem, de: ponto, para: [...ponto], quando: 1.5, leva: 2 }; ROT.movs.push(m); return m; };
+let arrasto = null;
+// captura no contêiner: roda antes do arrasto do mapa e o impede
+$('mapWrap').addEventListener('pointerdown', (e) => {
+  if (e.button || !vert()) return;
+  const [sx, sy] = noMapa(e);
+  relogio = null; // mexer num selo volta ao modo de edição
+  let m = movEm(sx, sy);
+  if (!m) {
+    const b = BADGES.find((v) => Math.hypot(sx - v.x, sy - v.y) < v.r + 3); if (!b) return;
+    m = novoMov(b.k, b.i, toWorld(b.x, b.y));
+  }
+  e.stopPropagation(); camTween = null; arrasto = m;
+}, true);
+window.addEventListener('pointermove', (e) => {
+  if (!arrasto) return;
+  const [sx, sy] = noMapa(e); // o selo não sai da moldura, senão não dá mais para pegá-lo
+  arrasto.para = toWorld(Math.max(20, Math.min(W - 20, sx)), Math.max(20, Math.min(H - 20, sy)));
+});
+window.addEventListener('pointerup', () => { if (arrasto) { arrasto = null; rotSave(); rotForm(); } });
+// botão direito num selo movido desfaz o movimento
+$('mapWrap').addEventListener('contextmenu', (e) => {
+  const m = vert() && movEm(...noMapa(e)); if (!m) return;
+  e.preventDefault(); e.stopPropagation();
+  ROT.movs.splice(ROT.movs.indexOf(m), 1); rotSave(); rotForm();
+}, true);
+
+/* Tocar o roteiro: cada cena fica o seu tempo na tela e passa para a seguinte */
+function tocar(sim) {
+  tocando = sim && ROT.cenas.length > 0; clearTimeout(proxima);
+  if (tocando) irCena(0); else rotData();
+}
+
+/* Editor, fora da moldura 9:16 */
+const ed = $('rot');
+const opts = (o) => Object.entries(o).map(([v, n]) => `<option value="${v}">${n}</option>`).join('');
+ed.innerHTML = `<h2>Roteiro do vídeo</h2>
+  <fieldset><legend>Data do mapa</legend>
+    <div class="lin"><button class="key" data-acao="modo"></button><input type="date" id="rData"></div>
+    <div id="rHist"><input type="range" id="rRange" step="60">
+      <div class="lin"><button data-acao="menos" title="Voltar 1 dia">&#9664;</button><button data-acao="play"></button><button data-acao="mais" title="Avançar 1 dia">&#9654;</button><select id="rVel">${$('hSpeed').innerHTML}</select></div></div>
+  </fieldset>
+  <label>Título<input name="titulo" placeholder="Operação Trovão do Censo"></label>
+  <label>Fase<input name="fase" placeholder="Fase 1: contenção"></label>
+  <label>Situação da fase<select name="estado">${opts(ESTADOS)}</select></label>
+  <label>Cartão<select name="tipo">${opts(CARTOES)}</select></label>
+  <label>Texto do cartão<textarea name="texto" rows="3" placeholder="Use *asteriscos* para destacar. Em Opções, uma por linha."></textarea></label>
+  <p id="rDica"></p>
+  <label class="chk"><input type="checkbox" name="painel">Painel com os 2 primeiros alvos</label>
+  <label>Posição das caixas (mais para a direita, mais embaixo)<input type="range" name="base" min="65" max="99" step="1"></label>
+  <fieldset><legend>Movimentos</legend>
+    <div class="lin"><select id="rSub">${MOVIVEIS.map(([k, n]) => `<option value="${k}">${esc(n)}</option>`).join('')}</select><button data-acao="movPor">Pôr no mapa</button></div>
+    <p>Arraste um selo do planeta (subfacção, DSS ou SEAF) até o destino. "Pôr no mapa" cria um no planeta clicado. Botão direito desfaz.</p>
+    <ul id="rMovs"></ul>
+    <button data-acao="movVer">Ver os movimentos</button>
+  </fieldset>
+  <button class="key" data-acao="salvar">Salvar como nova cena</button>
+  <ol></ol>
+  <button class="key" data-acao="tocar"></button>
+  <p><kbd>T</kbd> toca ou para o roteiro · <kbd>N</kbd> próxima · <kbd>B</kbd> anterior · <kbd>R</kbd> esconde este editor</p>`;
+
+// controles de data: refletem o histórico sem redesenhar o editor inteiro
+function rotData() {
+  if (ed.hidden) return;
+  const on = HIST.on && !!HIST.data;
+  const botao = (acao, texto) => { const b = ed.querySelector(`[data-acao=${acao}]`); if (b.textContent !== texto) b.textContent = texto; };
+  botao('modo', HIST.on ? 'Voltar ao vivo' : 'Abrir histórico');
+  botao('play', HIST.playing ? 'Pausar' : 'Reproduzir');
+  botao('tocar', tocando ? 'Parar o roteiro' : 'Tocar o roteiro');
+  $('rHist').hidden = $('rData').hidden = !on;
+  if (on) {
+    const r = $('rRange'); r.min = $('hRange').min; r.max = $('hRange').max;
+    if (document.activeElement !== r) r.value = HIST.t;
+    if (document.activeElement !== $('rData')) $('rData').value = new Date(HIST.t * 1000).toISOString().slice(0, 10);
+    $('rVel').value = HIST.speed;
+  }
+  const dica = ROT.tipo === 'planeta' ? (S.planets.has(ROT.planeta) ? 'Clique em outro planeta para trocar o cartão.' : 'Clique num planeta do mapa para preencher o cartão.') : '';
+  if ($('rDica').textContent !== dica) $('rDica').textContent = dica;
+}
+function rotForm() {
+  for (const el of ed.querySelectorAll('[name]')) if (el.type === 'checkbox') el.checked = ROT[el.name]; else el.value = ROT[el.name];
+  ed.querySelector('ol').innerHTML = ROT.cenas.map((c, n) => `<li class="${n === ROT.atual ? 'on' : ''}">
+    <button data-acao="ir" data-n="${n}">${n + 1}. ${esc([CARTOES[c.tipo || ''] === 'Sem cartão' ? 'Mapa' : CARTOES[c.tipo], c.t ? histFmt.format(new Date(c.t * 1000)) : 'ao vivo'].join(' · '))}</button>
+    <input type="number" data-dur="${n}" value="${c.dur}" min="1" step="0.5" title="Quantos segundos a cena fica na tela">s
+    <button data-acao="regravar" data-n="${n}" title="Gravar o que está na tela por cima desta cena">&#8635;</button>
+    <button data-acao="apagar" data-n="${n}" title="Apagar cena">&#10005;</button></li>`).join('');
+  $('rMovs').innerHTML = ROT.movs.map((m, n) => `<li><b>${esc(nomeDe(m.k))}</b>
+    <span>aos <input type="number" data-mov="${n}" data-campo="quando" value="${m.quando}" min="0" step="0.5">s, leva <input type="number" data-mov="${n}" data-campo="leva" value="${m.leva}" min="0.5" step="0.5">s</span>
+    <label><input type="checkbox" data-mov="${n}" data-campo="etiqueta"${m.etiqueta ? ' checked' : ''}>Mostrar "Especulação"</label>
+    <button data-acao="movFora" data-n="${n}" title="Desfazer">&#10005;</button></li>`).join('');
+}
+ed.addEventListener('input', (e) => {
+  const el = e.target;
+  if (el.dataset.dur) { if (+el.value > 0) { ROT.cenas[+el.dataset.dur].dur = +el.value; rotSave(); } return; }
+  if (el.type === 'checkbox' && el.dataset.mov) { ROT.movs[+el.dataset.mov].etiqueta = el.checked; rotSave(); return; }
+  if (el.dataset.mov) { if (el.value !== '' && +el.value >= 0) { ROT.movs[+el.dataset.mov][el.dataset.campo] = +el.value; rotSave(); } return; }
+  if (el.id === 'rRange') { camTween = null; histSeek(+el.value, true); }
+  if (el.id === 'rVel') HIST.speed = +el.value;
+  if (el.id === 'rData' && el.value) { camTween = null; histSeek(Date.parse(el.value + 'T12:00:00Z') / 1000, true); }
+  if (!el.name) return;
+  ROT[el.name] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
+  if (el.name === 'tipo' && el.value === 'planeta') { ROT.planeta = S.selected ?? [...MARKS.keys()][0] ?? null; }
+  rotSave(); rotPaint();
+});
+ed.addEventListener('click', (e) => {
+  const b = e.target.closest('[data-acao]'); if (!b) return;
+  const n = +b.dataset.n, a = b.dataset.acao;
+  b.blur();
+  if (a === 'ir') return irCena(n);
+  if (a === 'modo') { if (HIST.on) histClose(); else histOpen(); return rotData(); }
+  if (a === 'play') { $('hPlay').click(); return rotData(); }
+  if (a === 'menos' || a === 'mais') { histSeek(HIST.t + (a === 'mais' ? 86400 : -86400), true); return rotData(); }
+  if (a === 'movPor') { const p = S.planets.get(S.selected); relogio = null; novoMov($('rSub').value, p?.i ?? null, p ? [p.x, p.y] : toWorld(CXf(), CY())); }
+  if (a === 'movFora') ROT.movs.splice(n, 1);
+  if (a === 'movVer') return void (relogio = performance.now());
+  if (a === 'tocar') return tocar(!tocando);
+  if (a === 'salvar') ROT.atual = ROT.cenas.push(cenaAtual()) - 1;
+  if (a === 'regravar') { ROT.cenas[n] = { ...cenaAtual(), dur: ROT.cenas[n].dur }; ROT.atual = n; }
+  if (a === 'apagar') { tocar(false); ROT.cenas.splice(n, 1); ROT.atual = -1; }
+  rotSave(); rotForm();
+});
+ed.addEventListener('keydown', (e) => e.stopPropagation()); // digitar não dispara os atalhos do mapa
+
+function rotEditor() {
+  if (!vert()) { toggleVideo(true, true); ed.hidden = false; }
+  else ed.hidden = !ed.hidden;
+  rotForm();
+}
+window.addEventListener('keydown', (e) => {
+  if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.ctrlKey || e.metaKey || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'r') rotEditor();
+  else if (vert() && k === 't') tocar(!tocando);
+  else if (k === 'escape' && tocando) tocar(false);
+  else if (vert() && (k === 'n' || e.key === 'PageDown')) { e.preventDefault(); irCena(Math.min(ROT.cenas.length - 1, ROT.atual + 1)); }
+  else if (vert() && (k === 'b' || e.key === 'PageUp')) { e.preventDefault(); irCena(Math.max(0, ROT.atual - 1)); }
+});
+for (const b of document.querySelectorAll('[data-rot]')) b.addEventListener('click', rotEditor);
+rotForm();
 
 start();
 }
