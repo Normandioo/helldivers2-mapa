@@ -571,7 +571,7 @@ function renderDetail() {
       ${evt}
       <div><dt>${ic('spark')}Efeitos ativos</dt><dd>${p.effects}</dd></div>
     </dl>
-    ${p.subs.length ? `<div class="dsec">${fic(p.subs[0].f)}Subfacção</div>${p.subs.map((sf) => `<div class="subd" style="color:${FACTIONS[sf.f].color}"><div class="seal">${sic(sf, 'big')}</div><div><b>${esc(sf.name)}</b><span>${esc(sf.desc)}</span></div></div>`).join('')}` : ''}
+    ${p.subs.length ? `<div class="dsec">${fic(p.subs[0].f)}Subfacção</div>${p.subs.map((sf) => `<div class="subd" style="color:${FACTIONS[sf.f].color}"><div class="seal"><canvas width="96" height="96" data-anim="${sf.key}"></canvas>${sic(sf, 'big')}</div><div><b>${esc(sf.name)}</b><span>${esc(sf.desc)}</span></div></div>`).join('')}` : ''}
     ${alliesOf(p).length ? `<div class="dsec">${fic(1)}Apoio da Superterra</div>${alliesOf(p).map((a) => `<div class="subd" style="color:${a.color}"><div class="seal">${sic(a, 'big')}</div><div><b>${esc(a.name)}</b><span>${esc(a.desc)}</span></div></div>${a === DSS ? dssPanel() : ''}`).join('')}` : ''}
     ${p.gloom || p.void || p.gate || p.exo ? `<div class="dsec">${ic('warn')}Anomalias</div>${p.gloom ? `<span class="tag gloom">${ic('fog')}${GLOOM_NAME[p.gloom]}</span>` : ''}${p.void ? `<span class="tag void">${ic('planet')}Envolvido pelo Void</span>` : ''}${p.gate ? `<span class="tag void">${ic('center')}Portal para o Void</span>` : ''}${p.exo ? `<span class="tag exo">${ic('ion')}Exotempestade classe ${p.exo}</span>` : ''}` : ''}
     ${env ? `<div class="dsec">${ic('rain')}Clima</div>${env}` : ''}
@@ -796,10 +796,92 @@ function hexPath(cx, cy, R) {
   for (let k = 0; k < 6; k++) { const a = Math.PI / 6 + k * Math.PI / 3; ctx.lineTo(cx + Math.cos(a) * R, cy + Math.sin(a) * R); }
   ctx.closePath();
 }
+// Animação de cada subfacção, atrás do símbolo dela. Desenhada num círculo de raio 1 (y para baixo); s em segundos.
+const rnd = (i) => { const v = Math.sin(i * 12.9898 + 4.1) * 43758.5453; return v - Math.floor(v); };
+const frac = (v) => v - Math.floor(v);
+// n partículas em ciclo: fn(i, k) com k de 0 (nasce) a 1 (some)
+const swarm = (n, s, vel, fn) => { for (let i = 0; i < n; i++) fn(i, frac(s * vel * (0.75 + rnd(i + 50) * 0.5) + rnd(i))); };
+const dot = (g, x, y, r) => { g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); };
+const line = (g, x0, y0, x1, y1) => { g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke(); };
+const SUBANIM = {
+  Jet_Brigade(g, s) { // rastro dos jatos, na diagonal do símbolo
+    g.rotate(Math.PI / 4);
+    swarm(9, s, 1.3, (i, k) => { g.globalAlpha = 0.85 * (1 - k); g.strokeStyle = i % 3 ? '#ff5a1f' : '#ffc14d'; g.lineWidth = 0.13; const x = rnd(i + 9) * 1.7 - 0.85; line(g, x, k * 2.2 - 1.2, x, k * 2.2 - 0.7); });
+  },
+  Incineration_Corps(g, s) { // chamas
+    swarm(20, s, 0.8, (i, k) => { g.globalAlpha = 0.75 * (1 - k); g.fillStyle = k < 0.25 ? '#ffc23d' : k < 0.55 ? '#ff7a1a' : '#d92a12'; dot(g, (rnd(i + 9) * 1.8 - 0.9) * (1 - k * 0.4) + Math.sin(s * 5 + i) * 0.07, 1 - k * 1.7, 0.34 * (1 - k * 0.75)); });
+  },
+  Cyborgs(g, s) { // varredura do olho vermelho
+    const y = Math.sin(s * 2) * 0.8, d = Math.cos(s * 2) > 0 ? -1 : 1;
+    for (let i = 5; i >= 0; i--) { g.globalAlpha = i ? 0.42 - i * 0.065 : 1; g.fillStyle = i ? '#ff2a1c' : '#ff6a55'; g.fillRect(-1, y + d * i * 0.13 - 0.06, 2, 0.13); }
+  },
+  Botnet(g, s) { // radar com alvos
+    g.fillStyle = '#ff3a2a'; const a = s * 2.4;
+    for (let i = 0; i < 8; i++) { g.globalAlpha = 0.6 * (1 - i / 8); g.beginPath(); g.moveTo(0, 0); g.arc(0, 0, 1, a - (i + 1) * 0.17, a - i * 0.17); g.fill(); }
+    g.strokeStyle = '#ff3a2a'; g.globalAlpha = 0.35; g.lineWidth = 0.05; g.beginPath(); g.arc(0, 0, 0.55, 0, 7); g.stroke();
+    for (const b of [0.5, 2.7, 4.6]) { g.globalAlpha = 1 - frac((a - b) / 6.283); g.fillStyle = '#ffb3a8'; dot(g, Math.cos(b) * 0.8, Math.sin(b) * 0.8, 0.1); }
+  },
+  Predator_Strain(g, s) { // três garras rasgam o selo
+    const k = frac(s / 1.7), n = Math.floor(s / 1.7) % 2 ? -1 : 1, e = Math.min(1, k / 0.14);
+    g.strokeStyle = '#ffae1f'; g.lineCap = 'round'; g.globalAlpha = Math.max(0, Math.min(1, (0.75 - k) / 0.5)) * 0.95;
+    for (let i = -1; i <= 1; i++) { g.lineWidth = 0.17 * (1 - k * 0.6); const x = i * 0.5; line(g, n * (x + 0.45), -0.95, n * (x + 0.45 - 0.9 * e), -0.95 + 1.9 * e); }
+  },
+  Spore_Burst_Strain(g, s) { // esporos que estouram do centro
+    swarm(16, s, 0.38, (i, k) => { const a = rnd(i + 9) * 6.283 + k, d = 0.15 + k * 0.95; g.globalAlpha = 0.9 * Math.sin(k * Math.PI); g.fillStyle = i % 3 ? '#e8a21c' : '#ffe08a'; dot(g, Math.cos(a) * d, Math.sin(a) * d, 0.07 + rnd(i + 30) * 0.08); });
+  },
+  Rupture_Strain(g, s) { // o chão treme e solta terra
+    g.lineWidth = 0.1;
+    for (let i = 0; i < 3; i++) { const k = frac(s * 0.65 + i / 3); g.globalAlpha = 0.8 * (1 - k); g.strokeStyle = '#ff9a1f'; g.beginPath(); g.ellipse(0, 0.72, 0.15 + k * 1.1, 0.06 + k * 0.4, 0, 0, 7); g.stroke(); }
+    swarm(9, s, 0.95, (i, k) => { g.globalAlpha = 1 - k; g.fillStyle = '#d98a2b'; dot(g, (rnd(i + 9) - 0.5) * 2.4 * k, 0.72 - Math.sin(k * Math.PI) * (0.7 + rnd(i + 20) * 0.7), 0.09); });
+  },
+  Caustic_Strain(g, s) { // ácido pingando numa poça
+    g.fillStyle = '#a8d51b'; g.globalAlpha = 0.6; g.beginPath(); g.moveTo(-1, 1);
+    for (let x = -1; x <= 1.01; x += 0.2) g.lineTo(x, 0.5 + Math.sin(x * 5 + s * 3) * 0.08);
+    g.lineTo(1, 1); g.fill();
+    swarm(5, s, 0.75, (i, k) => { const x = -0.8 + i * 0.4, y = -1 + k * k * 1.55; g.globalAlpha = 0.95; g.lineWidth = 0.12; g.lineCap = 'round'; g.strokeStyle = '#c6f02e'; line(g, x, y - 0.18 * k, x, y); });
+  },
+  Noxious_Strain(g, s) { // nuvem de gás que gira
+    for (let i = 0; i < 7; i++) { const a = s * (i % 2 ? 0.7 : -0.5) + i * 0.9, d = 0.4 + rnd(i) * 0.35; g.globalAlpha = 0.24 + 0.12 * Math.sin(s * 1.6 + i * 2); g.fillStyle = i % 2 ? '#7fd14a' : '#c9b52a'; dot(g, Math.cos(a) * d, Math.sin(a) * d, 0.42); }
+  },
+  Hive_Lords(g, s) { // verme gigante mergulhando em arco
+    for (let i = 13; i >= 0; i--) { const a = Math.PI * (1.05 - frac(s * 0.3) * 1.8) + i * 0.17, y = 0.75 - Math.sin(a) * 1.25; if (Math.sin(a) < 0) continue; g.globalAlpha = 0.9; g.fillStyle = i % 2 ? '#a86a10' : '#f0a020'; dot(g, Math.cos(a) * 0.78, y, i ? 0.21 - i * 0.008 : 0.26); }
+    g.globalAlpha = 0.8; g.fillStyle = '#6b430c'; g.fillRect(-1, 0.72, 2, 0.4);
+  },
+  Mindless_Masses(g, s) { // multidão marchando
+    for (let r = 0; r < 3; r++) for (let i = -1; i < 6; i++) {
+      const x = -1 + (i + frac(s * 0.5 + r * 0.37)) * 0.42, y = -0.3 + r * 0.5 + Math.abs(Math.sin(s * 5 + i * 1.7 + r)) * -0.1;
+      g.globalAlpha = 0.45 + r * 0.22; g.fillStyle = r === 1 ? '#7a3fd0' : '#9b5cf0'; dot(g, x, y, 0.12); g.beginPath(); g.arc(x, y + 0.34, 0.18, Math.PI, 0); g.fill();
+    }
+  },
+  Vote_Snatchers(g, s) { // cédulas sugadas para cima
+    swarm(8, s, 0.6, (i, k) => { const x = (rnd(i + 9) * 1.9 - 0.95) * (1 - k * k); g.save(); g.translate(x, 1.15 - k * 2.1); g.rotate(Math.sin(s * 3 + i) * 0.7); g.globalAlpha = 0.9 * (1 - k * 0.7); const q = 1 - k * 0.5; g.fillStyle = '#c79bff'; g.fillRect(-0.16 * q, -0.11 * q, 0.32 * q, 0.22 * q); g.fillStyle = '#4b1d8f'; g.fillRect(-0.09 * q, -0.03 * q, 0.18 * q, 0.06 * q); g.restore(); });
+  },
+  Appropriators(g, s) { // feixe de abdução
+    g.globalAlpha = 0.4; g.fillStyle = '#8f4dff'; g.beginPath(); g.moveTo(-0.25, -1); g.lineTo(0.25, -1); g.lineTo(0.95, 1); g.lineTo(-0.95, 1); g.fill();
+    g.strokeStyle = '#d3b0ff'; g.lineWidth = 0.1;
+    for (let i = 0; i < 4; i++) { const k = 1 - frac(s * 0.55 + i / 4), w = 0.25 + k * 0.7; g.globalAlpha = 0.75 * Math.sin(k * Math.PI); g.beginPath(); g.ellipse(0, -1 + k * 2, w, w * 0.22, 0, 0, Math.PI); g.stroke(); }
+  },
+  Invasion_Fleet(g, s) { // frota saindo da dobra
+    swarm(14, s, 0.7, (i, k) => { const a = rnd(i + 9) * 6.283, d = 0.12 + k * k * 1.05, x = Math.cos(a), y = Math.sin(a); g.globalAlpha = Math.min(1, k * 1.8); g.strokeStyle = i % 3 ? '#a366ff' : '#e6d4ff'; g.lineWidth = 0.05 + k * 0.07; line(g, x * d, y * d, x * (d + 0.08 + k * 0.4), y * (d + 0.08 + k * 0.4)); });
+  },
+};
+// Cada tema é desenhado uma vez só, 30 vezes por segundo, e reaproveitado em todos os selos iguais.
+const ANIMCV = {};
+function sealAnim(g, key, x, y, R, t) {
+  if (reduce || !SUBANIM[key]) return;
+  const a = ANIMCV[key] || (ANIMCV[key] = { cv: Object.assign(document.createElement('canvas'), { width: 96, height: 96 }), t: -1e9 });
+  if (t - a.t >= 33) {
+    const c = a.cv.getContext('2d'); a.t = t;
+    c.clearRect(0, 0, 96, 96); c.save(); c.beginPath(); c.arc(48, 48, 48, 0, 7); c.clip(); c.translate(48, 48); c.scale(48, 48);
+    SUBANIM[key](c, t / 1000); c.restore();
+  }
+  g.drawImage(a.cv, x - R, y - R, R * 2, R * 2);
+}
 // Selo redondo: fundo escuro, borda fina e símbolo na cor dada
-function drawSeal(x, y, R, color, img, bg = '#14161a') {
+function drawSeal(x, y, R, color, img, bg = '#14161a', anim = null, t = 0) {
   ctx.fillStyle = bg; ctx.beginPath(); ctx.arc(x, y, R, 0, 7); ctx.fill();
   ctx.save(); ctx.shadowBlur = 0; ctx.imageSmoothingQuality = 'high';
+  if (anim) fx('selos', () => sealAnim(ctx, anim, x, y, R - 1.5, t));
   ctx.lineWidth = 1.8; ctx.strokeStyle = color; ctx.beginPath(); ctx.arc(x, y, R - 1.5, 0, 7); ctx.stroke();
   if (img) ctx.drawImage(img, x - R * 0.7, y - R * 0.7, R * 1.4, R * 1.4);
   ctx.restore();
@@ -838,7 +920,7 @@ function drawBadges(ps, pr, key, t) {
     for (let k = 0; k < nb; k++) {
       const sf = p.subs[k], a = (k - (nb - 1) / 2) * step;
       ctx.shadowBlur = 5;
-      drawSeal(x + Math.cos(a) * dist, y + Math.sin(a) * dist, Rs, FACTIONS[sf.f].color, subTinted(sf.key, '#ffffff') || subTinted('fac' + sf.f, '#ffffff', FAC_IMG[sf.f]));
+      drawSeal(x + Math.cos(a) * dist, y + Math.sin(a) * dist, Rs, FACTIONS[sf.f].color, subTinted(sf.key, '#ffffff') || subTinted('fac' + sf.f, '#ffffff', FAC_IMG[sf.f]), undefined, sf.key, t);
     }
     left.forEach(([color, img, alpha], k) => {
       const a = Math.PI - (k - (left.length - 1) / 2) * step, sx = x + Math.cos(a) * dist, sy = y + Math.sin(a) * dist;
@@ -1091,7 +1173,7 @@ function drawFog(ps, sc, t) {
   ctx.setLineDash([]); ctx.restore();
 }
 // Se a GPU perder o canvas, refaz as texturas guardadas quando ele voltar
-cv.addEventListener('contextrestored', () => { GLOOMF.key = null; for (const k of Object.keys(FOG)) if (k.startsWith('smoke') || k === 'noise') FOG[k] = null; SEC.key = null; });
+cv.addEventListener('contextrestored', () => { GLOOMF.key = null; for (const k of Object.keys(FOG)) if (k.startsWith('smoke') || k === 'noise') FOG[k] = null; SEC.key = null; for (const L of Object.values(LAY)) L.key = null; });
 // Efeitos visuais nunca podem derrubar o mapa: se um deles der erro, ele é desligado
 const FXOFF = {};
 function fx(name, fn) {
@@ -1103,6 +1185,19 @@ function fx(name, fn) {
 function draw(t) {
   requestAnimationFrame(draw);
   try { drawFrame(t); } catch (e) { console.error('mapa', e); if (!draw.warned) { draw.warned = 1; try { toast('Erro ao desenhar o mapa', String(e && e.message || e).slice(0, 160), null, '#ff5c5c'); } catch {} } ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; }
+}
+// Setores e rotas só mudam com a visão ou com os dados: parados, vêm prontos de um canvas guardado em vez de
+// serem redesenhados a cada quadro. Com o mapa em movimento são desenhados direto, porque guardar não compensa.
+const LAY = {};
+function layer(name, key, data, fn) {
+  const L = LAY[name] || (LAY[name] = { cv: document.createElement('canvas') });
+  if (L.key !== key) { L.key = key; L.data = null; fn(ctx); return; }
+  if (L.data !== data) {
+    if (L.cv.width !== cv.width || L.cv.height !== cv.height) { L.cv.width = cv.width; L.cv.height = cv.height; }
+    const g = L.cv.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, cv.width, cv.height);
+    g.setTransform(ctx.getTransform()); fn(g); L.data = data;
+  }
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(L.cv, 0, 0); ctx.restore();
 }
 function drawFrame(t) {
   const k = reduce ? 1 : 0.15;
@@ -1124,33 +1219,37 @@ function drawFrame(t) {
   // Mundo -> tela (y para cima)
   const wm = [DPR * sc, 0, 0, -DPR * sc, DPR * (CXf() - view.x * sc), DPR * (H / 2 + view.y * sc)];
   ctx.setTransform(...wm);
-  // fundo do disco
-  ctx.fillStyle = '#030406'; ctx.beginPath(); ctx.arc(0, 0, SEC.geo ? 1.004 : R1, 0, 7); ctx.fill();
-  for (const [s, path] of SEC.paths) {
-    const st = SEC.state.get(s); if (!st) continue;
-    if (st.full) { ctx.fillStyle = ctx.strokeStyle = DARK[st.f] || hexA(faction(st.f).color, 0.3); ctx.lineWidth = 0.8 / sc; ctx.fill(path); ctx.stroke(path); }
-    else {
-      ctx.fillStyle = ctx.strokeStyle = hexA(faction(st.f).color, 0.1); ctx.lineWidth = 0.8 / sc; ctx.fill(path);
-      const pat = hatchFor(st.f); pat.setTransform(new DOMMatrix([1 / (DPR * sc), 0, 0, -1 / (DPR * sc), 0, 0]));
-      ctx.fillStyle = pat; ctx.fill(path);
+  const still = [...wm.map((v) => v.toFixed(2)), cv.width, cv.height].join();
+  layer('setores', still, SEC.state, (ctx) => {
+    // fundo do disco
+    ctx.fillStyle = '#030406'; ctx.beginPath(); ctx.arc(0, 0, SEC.geo ? 1.004 : R1, 0, 7); ctx.fill();
+    for (const [s, path] of SEC.paths) {
+      const st = SEC.state.get(s); if (!st) continue;
+      if (st.full) { ctx.fillStyle = ctx.strokeStyle = DARK[st.f] || hexA(faction(st.f).color, 0.3); ctx.lineWidth = 0.8 / sc; ctx.fill(path); ctx.stroke(path); }
+      else {
+        ctx.fillStyle = ctx.strokeStyle = hexA(faction(st.f).color, 0.1); ctx.lineWidth = 0.8 / sc; ctx.fill(path);
+        const pat = hatchFor(st.f); pat.setTransform(new DOMMatrix([1 / (DPR * sc), 0, 0, -1 / (DPR * sc), 0, 0]));
+        ctx.fillStyle = pat; ctx.fill(path);
+      }
     }
-  }
-  ctx.lineWidth = 1.1 / sc; ctx.strokeStyle = 'rgba(170,175,185,.55)';
-  if (SEC.border) ctx.stroke(SEC.border);
-  // divisões dos setores inimigos em destaque, como no mapa do jogo
-  ctx.lineWidth = 1.6 / sc;
-  for (const [s, path] of SEC.paths) {
-    const st = SEC.state.get(s); if (!st || st.f === 1) continue;
-    ctx.strokeStyle = hexA(faction(st.f).color, st.full ? 0.75 : 0.5); ctx.stroke(path);
-  }
-  ctx.lineWidth = 1.2 / sc; ctx.strokeStyle = 'rgba(170,175,185,.6)';
-  ctx.beginPath(); ctx.arc(0, 0, SEC.geo ? 1.004 : R1, 0, 7); ctx.stroke();
+    ctx.lineWidth = 1.1 / sc; ctx.strokeStyle = 'rgba(170,175,185,.55)';
+    if (SEC.border) ctx.stroke(SEC.border);
+    // divisões dos setores inimigos em destaque, como no mapa do jogo
+    ctx.lineWidth = 1.6 / sc;
+    for (const [s, path] of SEC.paths) {
+      const st = SEC.state.get(s); if (!st || st.f === 1) continue;
+      ctx.strokeStyle = hexA(faction(st.f).color, st.full ? 0.75 : 0.5); ctx.stroke(path);
+    }
+    ctx.lineWidth = 1.2 / sc; ctx.strokeStyle = 'rgba(170,175,185,.6)';
+    ctx.beginPath(); ctx.arc(0, 0, SEC.geo ? 1.004 : R1, 0, 7); ctx.stroke();
+  });
   fx('void', () => drawVoid(ps, sc, t));
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   fx('fog', () => drawFog(ps, sc, t));
 
-  // Rotas de suprimento: brilho na cor do dono quando os dois lados são da mesma facção
-  if ($('optLines').checked) {
+  ctx.lineCap = 'round';
+  if ($('optLines').checked) layer('rotas', still, S.planets, (ctx) => {
+    // Rotas de suprimento: brilho na cor do dono quando os dois lados são da mesma facção
     ctx.lineCap = 'round';
     for (const pass of [0, 1]) for (const p of ps) {
       const [x1, y1] = toScreen(p.x, p.y);
@@ -1164,7 +1263,7 @@ function drawFrame(t) {
         ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
       }
     }
-  }
+  });
 
   // Ataques
   ctx.lineWidth = Math.max(1.8, Math.min(3, view.z));
@@ -1291,6 +1390,7 @@ function drawFrame(t) {
     }
   }
   fx('saltos', () => drawJumps(t, pr));
+  fx('selos', () => { for (const c of document.querySelectorAll('.seal canvas')) { const g = c.getContext('2d'); g.clearRect(0, 0, 96, 96); sealAnim(g, c.dataset.anim, 48, 48, 48, t); } });
 }
 
 /* ================= Saltos em massa dos Super Destroyers ================= */

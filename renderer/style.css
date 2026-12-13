@@ -250,6 +250,9 @@ h1 { margin: 0; font-family: var(--stencil) !important; font-size: 34px; line-he
 .sic.big, .ic.big.f { width: 40px; height: 40px; margin: 0; }
 .seal { display: grid; place-items: center; flex: none; width: 48px; height: 48px; border: 2px solid currentColor; border-radius: 50%; background: #14161a; box-shadow: 0 0 0 2px #14161a; }
 .seal .sic.big, .seal .ic.big.f { width: 32px; height: 32px; }
+.seal > * { grid-area: 1 / 1; }
+.seal canvas { width: 44px; height: 44px; border-radius: 50%; }
+.seal canvas + .sic { background: #fff !important; } /* sobre a animação, o símbolo branco se lê melhor */
 .act { display: flex; gap: 10px; align-items: flex-start; padding: 6px 10px 6px 22px; background: rgba(255, 255, 255, .03); opacity: .7; font-size: 13px; }
 .act .sic { width: 24px; height: 24px; margin: 0; vertical-align: 0; }
 .act b { display: block; font: 600 13px var(--hud); text-transform: uppercase; letter-spacing: .04em; }
