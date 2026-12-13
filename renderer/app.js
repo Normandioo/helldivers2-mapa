@@ -939,8 +939,9 @@ function gloomField(ps) {
   return GLOOMF;
 }
 // Ruído fractal que repete nas bordas, para a fumaça do Gloom
-function smokeNoise() {
-  if (FOG.smoke) return FOG.smoke;
+function smokeNoise(hard, rgb) {
+  const key = (hard ? 'smokeH' : 'smoke') + (rgb || '');
+  if (FOG[key]) return FOG[key];
   const N = 256, n = document.createElement('canvas'); n.width = n.height = N;
   const x = n.getContext('2d'), im = x.createImageData(N, N), acc = new Float32Array(N * N);
   let tot = 0;
@@ -957,9 +958,10 @@ function smokeNoise() {
   }
   for (let k = 0; k < N * N; k++) {
     const v = acc[k] / tot; // 0..1, concentrado perto de 0.5
-    im.data[k * 4 + 3] = Math.max(0, Math.min(255, (v - 0.26) * 2.8 * 255));
+    if (rgb) { im.data[k * 4] = rgb[0]; im.data[k * 4 + 1] = rgb[1]; im.data[k * 4 + 2] = rgb[2]; }
+    im.data[k * 4 + 3] = Math.max(0, Math.min(255, hard ? (v - 0.47) * 7 * 255 : (v - 0.26) * 2.8 * 255));
   }
-  x.putImageData(im, 0, 0); FOG.smoke = n; return n;
+  x.putImageData(im, 0, 0); FOG[key] = n; return n;
 }
 // Gloom: névoa dourada contínua cobrindo toda a região afetada, com borda esfumaçada
 const GFOG = { cv: document.createElement('canvas') };
@@ -977,21 +979,34 @@ function drawGloom(ps, sc, t) {
   f.drawImage(G.cv, G.x0, G.x0, G.size, G.size);
   f.filter = 'none'; f.setTransform(1, 0, 0, 1, 0, 0);
   const zs = Math.max(0.6, Math.min(3, unit / 18));
-  // borda levemente irregular, que anda devagar
+  const pat = (dx, dy, k, rot = 0, rgb) => {
+    const p = f.createPattern(smokeNoise(true, rgb), 'repeat');
+    p.setTransform(new DOMMatrix().translate((t / dx) % 4096, (t / dy) % 4096).scale(k * zs).rotate(rot)); return p;
+  };
+  // borda e interior em "couve-flor": nuvem recortada por ruído em duas escalas
   f.globalCompositeOperation = 'destination-out';
-  const p1 = f.createPattern(smokeNoise(), 'repeat');
-  p1.setTransform(new DOMMatrix().translate((t / 160) % 4096, (-t / 220) % 4096).scale(1.6 * zs));
-  f.globalAlpha = 0.1; f.fillStyle = p1; f.fillRect(0, 0, fw, fh);
-  // manchas suaves mais escuras por dentro
+  f.globalAlpha = 0.35; f.fillStyle = pat(160, -220, 1.1); f.fillRect(0, 0, fw, fh);
+  f.globalAlpha = 0.3; f.fillStyle = pat(-110, 260, 0.45, 25); f.fillRect(0, 0, fw, fh);
+  // volume: sombras marrons e topos claros dos rolos de esporos
   f.globalCompositeOperation = 'source-atop';
-  const p2 = f.createPattern(smokeNoise(), 'repeat');
-  p2.setTransform(new DOMMatrix().translate((-t / 130) % 4096, (t / 190) % 4096).scale(1.2 * zs).rotate(40));
-  f.globalAlpha = 0.2; f.filter = 'brightness(0.5)'; f.fillStyle = p2; f.fillRect(0, 0, fw, fh);
-  f.filter = 'none'; f.globalAlpha = 1; f.globalCompositeOperation = 'source-over';
+  f.globalAlpha = 0.5; f.fillStyle = pat(-130, 190, 0.8, 40, [92, 58, 14]); f.fillRect(0, 0, fw, fh);
+  f.globalAlpha = 0.45; f.fillStyle = pat(150, 120, 0.55, 75, [255, 222, 120]); f.fillRect(0, 0, fw, fh);
+  f.filter = 'none';
+  // esporos: pontinhos claros subindo devagar, só dentro da nuvem
+  if (!GFOG.sp) GFOG.sp = Array.from({ length: 900 }, () => [Math.random(), Math.random(), Math.random()]);
+  for (const [u, v, k] of GFOG.sp) {
+    const x = ((u * fw * 1.3 + t / (40 + k * 60) + Math.sin(t / 2500 + k * 50) * 6) % (fw * 1.3)) - fw * 0.15;
+    const y = ((v * fh + fh - (t / (70 + k * 80)) % fh) % fh);
+    f.globalAlpha = 0.5 + 0.5 * Math.abs(Math.sin(t / 700 + k * 90));
+    f.fillStyle = k > 0.8 ? '#fff1b8' : '#e7b24a';
+    const r = (k > 0.9 ? 1.6 : 1) * Math.max(0.6, Math.min(1.8, unit / 30));
+    f.fillRect(x, y, r, r);
+  }
+  f.globalAlpha = 1; f.globalCompositeOperation = 'source-over';
   ctx.save();
   // brilho que vaza para fora da borda
-  ctx.filter = `blur(${Math.max(8, unit * 0.9)}px)`; ctx.globalAlpha = 0.55; ctx.drawImage(cv, 0, 0, W, H);
-  ctx.filter = `blur(${Math.max(1.5, unit * 0.08)}px)`; ctx.globalAlpha = 0.72; ctx.drawImage(cv, 0, 0, W, H);
+  ctx.filter = `blur(${Math.max(8, unit * 0.8)}px)`; ctx.globalAlpha = 0.45; ctx.drawImage(cv, 0, 0, W, H);
+  ctx.filter = `blur(${Math.max(1, unit * 0.04)}px)`; ctx.globalAlpha = 0.95; ctx.drawImage(cv, 0, 0, W, H);
   ctx.restore();
 }
 function drawFog(ps, sc, t) {
