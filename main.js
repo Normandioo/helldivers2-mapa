@@ -36,6 +36,7 @@ ipcMain.handle('hd:get', async (_e, p) => {
   }
 });
 ipcMain.handle('hd:version', () => app.getVersion());
+require('./estudio')(() => win, path.join(__dirname, 'preload.js'));
 
 /* Atualização automática: procura versões novas nas Releases do GitHub,
    baixa em segundo plano e instala ao reiniciar. */

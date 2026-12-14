@@ -402,6 +402,13 @@ body.vert.rpainel #rPainel { display: block; position: absolute; left: 4cqw; rig
 .distn small { margin-left: auto; font-size: 3cqw; color: #c3c9d0; }
 
 body.vert #rCartao { display: block; position: absolute; left: 4cqw; right: 4cqw; bottom: calc(100cqh - var(--base, 98cqh)); z-index: 5; padding: 2.6cqw 4cqw 2.8cqw; background: #0b0c0d; border: 1px solid var(--line); text-align: left; transform-origin: bottom center; animation: rin .45s cubic-bezier(.2,.8,.2,1) both; }
+/* a imagem fica atrás do topo do cartão e some no fundo escuro, sem mudar a altura */
+#rCartao.arte { isolation: isolate; }
+#rCartao.planeta.arte::before { content: ''; position: absolute; z-index: -1; left: 0; right: 0; top: 0; height: 44cqw; background: linear-gradient(rgba(11,12,13,.62), rgba(11,12,13,.7) 60%, #0b0c0d), var(--arte) center / cover; }
+#rCartao.dss.arte::before { content: ''; position: absolute; z-index: -1; left: 30%; right: 0; top: 0; height: 40cqw; background: linear-gradient(90deg, #0b0c0d, transparent 45%), linear-gradient(transparent 55%, #0b0c0d), var(--arte) 5% 40% / auto 58cqw no-repeat; }
+#rCartao.dss .acao:not(.ativa) { background: rgba(11,12,13,.72); }
+#rCartao.planeta.arte .jogo { background: rgba(11,12,13,.72); }
+#rCartao.arte h3, #rCartao.arte small, #rCartao.arte .onde { text-shadow: 0 0 1cqw #000, 0 0 .5cqw #000; }
 /* listras de perigo só onde há perigo */
 #rCartao.alerta::before, #rCartao.falha::before { content: ''; display: block; height: 1.8cqw; margin: -3cqw -4cqw 3cqw; background: var(--tape); }
 #rCartao h3 { margin: 0 0 1cqw; font-size: 6.4cqw; line-height: 1.1; }
@@ -433,13 +440,24 @@ body.vert #rCartao { display: block; position: absolute; left: 4cqw; right: 4cqw
 #rCartao .tags .ic, #rCartao .tags .sic { width: 3.4cqw; height: 3.4cqw; margin-right: .8cqw; vertical-align: -.5cqw; }
 #rCartao .jogo { font-size: 3cqw; margin-bottom: 2cqw; }
 #rCartao .tags .ic.env { width: 4.4cqw; height: 4.4cqw; vertical-align: -1.2cqw; }
-#rCartao .acao { display: flex; gap: 3cqw; margin-top: 1.2cqw; padding-top: 1.2cqw; border-top: 1px solid rgba(255,255,255,.2); opacity: .7; }
-#rCartao .acao.on { opacity: 1; }
-#rCartao .acao .sic { width: 5.6cqw; height: 5.6cqw; flex: none; }
-#rCartao .acao b { display: block; font-size: 3.6cqw; line-height: 1.2; }
-#rCartao .acao em { display: block; font-style: normal; font-size: 3cqw; color: #c3c9d0; }
-#rCartao .acao.on b, #rCartao .acao.on em { color: #35e0ff; }
-#rCartao .acao p { margin: .5cqw 0 0; font-size: 3cqw; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
+#rCartao .onde { margin: .6cqw 0 0; }
+#rCartao .onde em { display: block; font-style: normal; font-size: 3cqw; color: #c3c9d0; text-transform: uppercase; }
+#rCartao .onde b { display: block; font-size: 5.4cqw; line-height: 1.2; text-transform: uppercase; }
+#rCartao .acao { display: grid; grid-template-columns: auto 1fr; column-gap: 3cqw; align-items: center; margin-top: .9cqw; padding: .7cqw 2cqw; border: 1px solid rgba(255,255,255,.18); border-left: 1.2cqw solid #6c737b; }
+#rCartao .acao .sic { grid-row: span 2; width: 7cqw; height: 7cqw; }
+#rCartao .acao b { font-size: 3.5cqw; line-height: 1.2; }
+#rCartao .acao .st { display: flex; justify-content: space-between; align-items: baseline; gap: 2cqw; text-transform: uppercase; }
+#rCartao .acao .st span { font-size: 2.9cqw; color: #c3c9d0; }
+#rCartao .acao .st strong { font-size: 5.6cqw; line-height: 1.15; white-space: nowrap; }
+#rCartao .acao.prep { border-left-color: #ffe900; }
+#rCartao .acao.prep .st span, #rCartao .acao.prep .st strong { color: #ffe900; }
+#rCartao .acao.ativa { background: #35e0ff; border-color: #35e0ff; color: #05222a; }
+#rCartao .acao.ativa .st span, #rCartao .acao.ativa p { color: #05222a; }
+#rCartao .acao.ativa .sic { background: #05222a !important; }
+#rCartao .acao.ativa p b { display: inline; font-size: inherit; color: #05222a; font-weight: 800; }
+#rCartao .acao .prog { grid-column: 1 / -1; display: block; height: 1.4cqw; margin: .5cqw 0 .3cqw; background: rgba(255,255,255,.14); }
+#rCartao .acao .prog i { display: block; height: 100%; background: #ffe900; }
+#rCartao .acao p { grid-column: 1 / -1; margin: .3cqw 0 0; font-size: 3cqw; font-weight: 600; display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
 /* no 9:16 só cabe o essencial da Ordem: resumo curto e até quatro tarefas */
 #rCartao .ordem { font-size: 3cqw; line-height: 1.25; }
 #rCartao .ordem > span { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
@@ -465,9 +483,9 @@ body.vert #rot { display: block; position: fixed; top: 12px; right: 12px; z-inde
 #rot ol { list-style: none; margin: 10px 0; padding: 0; display: grid; gap: 4px; }
 #rot li { display: flex; gap: 4px; align-items: center; font-size: 12px; color: var(--mute); }
 #rot input[type=number] { width: 50px; padding: 4px; }
-#rMovs { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
-#rMovs li { flex-wrap: wrap; justify-content: space-between; }
-#rMovs li b { color: #fff; flex: 1 1 70%; }
+#rMovs, #rSetas { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
+#rMovs li, #rSetas li { flex-wrap: wrap; justify-content: space-between; }
+#rMovs li b, #rSetas li b { color: #fff; flex: 1 1 70%; }
 #rot #rMovs label { display: flex; flex: 1 1 100%; gap: 6px; align-items: center; margin: 0; }
 #rot [data-acao=tocar] { width: 100%; justify-content: center; margin-bottom: 8px; }
 #rot li button { background: #14161a; border: 1px solid rgba(255,255,255,.2); color: #fff; font: 13px var(--txt); padding: 5px 8px; cursor: pointer; }
@@ -504,3 +522,29 @@ body.vert #rot { display: block; position: fixed; top: 12px; right: 12px; z-inde
 .jogo .ic.f, .jsit .ic, .jsit .sic { width: 1.2em; height: 1.2em; margin-right: .35em; display: inline-block; vertical-align: -.2em; }
 .jsit .up { color: var(--good); }
 .jsit .down { color: var(--bad); }
+.rfrentes, .rtopo { display: grid; gap: .35em; margin-top: .5em; }
+.rfrentes > div { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 0 .5em; font-weight: 700; text-transform: uppercase; }
+.rfrentes b { font-size: 1.5em; }
+.rfrentes i { grid-column: 1 / -1; height: .35em; background: currentColor; }
+.rfrentes .ic, .rfrentes .sic, .rtopo .ic, .rtopo .sic { width: 1.3em; height: 1.3em; display: inline-block; vertical-align: -.25em; }
+.rtopo { border-top: 1px solid rgba(255,255,255,.2); padding-top: .5em; }
+.rtopo > div { display: flex; justify-content: space-between; gap: 1em; }
+.rtopo span .ic, .rtopo span .sic { margin-right: .35em; }
+
+/* estúdio */
+#guia, #capaTitulo { display: none; position: absolute; inset: 0; z-index: 8; pointer-events: none; }
+body.vert.guia #guia { display: block; }
+#guia i { position: absolute; display: grid; place-items: center; background: rgba(255,60,60,.28); border: 1px dashed #ff6a5e; color: #fff; font: 600 2.8cqw var(--hud); font-style: normal; text-align: center; text-transform: uppercase; }
+#guia i:nth-child(1) { left: 0; right: 0; top: 0; height: 8%; }
+#guia i:nth-child(2) { right: 0; width: 15%; top: 45%; bottom: 19%; }
+#guia i:nth-child(3) { left: 0; right: 0; bottom: 0; height: 19%; }
+body.gravando #toasts, body.gravando #videoHint, body.gravando #rot, body.gravando #vHead, body.gravando { cursor: none; }
+body.gravando #toasts, body.gravando #videoHint, body.gravando #rot { display: none !important; }
+#capaTitulo { display: flex; flex-direction: column; justify-content: flex-start; padding: 98cqw 5cqw 0; background: linear-gradient(transparent 42%, rgba(0,0,0,.85) 56%, rgba(0,0,0,.85) 74%, transparent 90%); font-family: var(--hud); text-transform: uppercase; }
+#capaTitulo small { align-self: flex-start; padding: .5cqw 2cqw; background: #ffe900; color: #0b0c0d; font-size: 4.4cqw; font-weight: 700; }
+#capaTitulo b { margin-top: 2cqw; font-size: 12cqw; line-height: 1.02; color: #fff; text-shadow: 0 .6cqw 2cqw #000; }
+#rot .studio button, #rot [data-acao=dia], #rot [data-acao=desfazer] { width: 100%; justify-content: center; margin-bottom: 6px; background: #14161a; border: 1px solid rgba(255,255,255,.25); color: #fff; padding: 6px 8px; font: 13px var(--txt); cursor: pointer; }
+#rot .studio .lin button { flex: 1; }
+#rot button:disabled { opacity: .6; cursor: wait; }
+#pausa { position: absolute; inset: 0; z-index: 9; display: grid; place-content: center; gap: 8px; text-align: center; background: rgba(0,0,0,.82); color: #ffe900; font: 700 24px var(--hud); text-transform: uppercase; }
+#pausa small { color: #c3c9d0; font: 14px var(--txt); text-transform: none; }

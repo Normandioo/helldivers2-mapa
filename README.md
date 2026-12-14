@@ -37,6 +37,7 @@ node server.js     # depois abra http://localhost:5173
 - **Contorno dos setores**: mapa de setores de TauCetiV (helldivers.wiki.gg), licença GPL, publicado em [helldivers-2/companion](https://github.com/helldivers-2/companion). O app baixa esse arquivo ao abrir (não vem embutido) e guarda uma cópia; se não conseguir, calcula os setores a partir dos planetas.
 - **Fontes**: Chakra Petch (SIL Open Font License), embutidas em `renderer/fonts`. Se a fonte FS Sinclair estiver instalada no Windows, o app usa ela no lugar.
 - **Símbolos das facções**: os do jogo, baixados ao abrir do repositório [helldivers-2/companion](https://github.com/helldivers-2/companion) (não vêm dentro do app). Sem internet, o app usa desenhos próprios.
+- **Fundos dos cartões** (paisagens dos biomas e a DSS em órbita): capturas do jogo (propriedade da Arrowhead), baixadas ao usar da [Helldivers Wiki.gg](https://helldivers.wiki.gg). Paisagens enviadas por Tech Support Squid, TauCetiV, SoundwaveAeron e Takapy; DSS por Amazushi. Sem internet, o cartão fica sem imagem.
 - **Texturas dos planetas**: ícones feitos por artistas da comunidade (helldivers.wiki.gg, licença CC-BY-SA), baixados ao abrir do repositório [helldivers-2/companion](https://github.com/helldivers-2/companion). Sem internet, o app usa a cor do bioma.
 - **Ícones das subfacções**: os do jogo, baixados ao abrir (não vêm dentro do app). Nove vêm do repositório [parion/griffdive](https://github.com/parion/griffdive), traçados por fãs. Os outros vêm da [Helldivers Wiki.gg](https://helldivers.wiki.gg): Esquadrão Botnet (extraído do jogo, enviado por PLord), Cepa Cáustica (AkuBC), Cepa Nociva e Senhores da Colmeia (Dogo314) e Frota de Invasão (gideontov18, enviado por YourOnlyNavigator, CC-BY-NC-SA). Os autores permitem o uso só em conteúdo gratuito e público. Sem internet na primeira vez, o app usa o símbolo da facção.
 - **Caveira dos Helldivers** (selo dos saltos em massa), **DSS e suas ações** e **presença da SEAF**: traçados por Dogo314, da Helldivers Wiki.gg, nas mesmas condições. Os Super Destroyers são desenho do próprio app, com as proporções do modelo do jogo.
@@ -62,7 +63,8 @@ Arrastar move, roda do mouse dá zoom, clique abre o planeta, duplo clique centr
 
 ```
 main.js        janela do Electron e ponte de dados
-preload.js     expõe window.hd.get() para a interface
+preload.js     expõe window.hd para a interface
+estudio.js     narração, exportação do vídeo em MP4 e capa
 upstream.js    busca na API oficial com reserva na comunitária
 server.js      modo navegador (proxy local, sem dependências)
 renderer/      interface: index.html, style.css, app.js, planets.js
@@ -74,9 +76,16 @@ renderer/      interface: index.html, style.css, app.js, planets.js
 - **V** liga o modo vídeo: esconde os painéis e deixa só o mapa, a data e as legendas, pronto para gravar com o OBS. **V** ou **Esc** sai.
 - **LIBERTADO, PERDIDO ou DEFENDIDO** aparece por alguns segundos em cima do planeta, ao vivo e na reprodução do histórico.
 - **Vídeo em pé** (`Shift+V` ou o botão **Em pé** no Histórico): tela 9:16 com o dia e a legenda das facções em letras grandes.
-- **Roteiro** (`R`): no vídeo em pé, um editor ao lado da moldura define título, fase, cartão (despacho, êxito, falha, alerta, opções, planeta, Ordem Principal ou DSS), o painel com os dois primeiros alvos e a posição das caixas. **Salvar como nova cena** guarda tudo isso, com o enquadramento e a data. Cada cena tem a sua duração: `T` toca o roteiro inteiro e `N`/`B` passam as cenas.
+- **Roteiro** (`R`): no vídeo em pé, um editor ao lado da moldura define título, fase, cartão (despacho, êxito, falha, alerta, opções, planeta, Ordem Principal, DSS ou Onde estão os Helldivers), o painel com os dois primeiros alvos e a posição das caixas. **Salvar como nova cena** guarda tudo isso, com o enquadramento e a data. Cada cena tem a sua duração: `T` toca o roteiro inteiro e `N`/`B` passam as cenas.
 - **Movimentos** (no editor do roteiro): arraste o selo de uma subfacção, da DSS ou da SEAF até o destino, ou ponha os Helldivers no mapa, e defina em que segundo cada um sai e quanto tempo leva. A etiqueta **Especulação** é opcional.
-- **Barra do planeta**: azul é o nosso avanço, a cor listrada é o inimigo (na defesa, o tempo já gasto) e os ícones marcam onde cada cidade abre. O ritmo por hora aparece depois de alguns minutos com o mapa aberto.
+- **Setas de ataque e cerco** (no editor do roteiro): clique no planeta de origem, em **Seta daqui…** e no destino, ou em **Cerco aqui**. `Esc` cancela e o botão direito na seta apaga.
+- **Montar roteiro do dia**: cria as cenas com a situação atual (resumo, Ordem Principal, batalhas e DSS). As suas cenas voltam com **Voltar às cenas anteriores**. A cena de planetas perdidos ou libertados usa o arquivo da comunidade, que pode estar alguns dias atrasado, e mostra a data.
+- **Narração**: escolha um áudio e use **Marcar as cenas no ritmo** (`Espaço` encerra cada cena, `Esc` para).
+- **Exportar vídeo (MP4)**: grava o roteiro em 1080×1920, com som, sem OBS. A gravação é em tempo real e o mapa fica parado até terminar. Só no app instalado ou no Electron, não no modo navegador.
+- **Salvar capa**: imagem 1080×1920 com o planeta selecionado e o título.
+- **Guia do Shorts**: mostra por cima, de forma aproximada, o que os botões e a legenda do Shorts cobrem. Não aparece no vídeo.
+- **Barra do planeta**: azul é o nosso avanço, a cor listrada é o inimigo (na defesa, o tempo já gasto) e os ícones marcam onde cada cidade abre. O ritmo por hora aparece depois de alguns minutos com o mapa aberto. Ao vivo, **Precisa ~X%** é a parte de todos os Helldivers necessária para vencer uma defesa a tempo (ou, numa libertação, só para parar de perder terreno) e **Previsão** é o prazo de uma libertação que está avançando; são estimativas lineares pelos últimos 30 minutos.
+- **Nomes em português**: os biomas são traduzidos pelo app, porque a API só os fornece em inglês; podem diferir do jogo. Os nomes das cidades ficam como no original.
 - **Marcar alvos**: o botão direito num planeta põe ou tira um círculo amarelo; `X` apaga todos.
 - **Saltos em massa**: quando um planeta recebe de uma vez uma fatia grande dos Helldivers, sete Super Destroyers chegam em warp em volta dele, com o selo da caveira. Com a reprodução a 1 dia/s ou mais, só os maiores saltos aparecem. Ao vivo, o app compara com a situação de até 10 minutos atrás. Ao vivo, os três planetas com mais Helldivers ficam sempre com quatro destróieres menores, sem som. Na chegada e na saída de um salto toca um estrondo gerado pelo próprio app (sem arquivo de áudio); o botão **Som**, no canto superior direito, desliga.
 - Dados do histórico: projeto comunitário [crosswaveomega/helldiversplanettable](https://github.com/crosswaveomega/helldiversplanettable), que registra a API do jogo a cada poucas horas. O app baixa cerca de 7 MB na primeira vez e guarda em cache por 6 horas.

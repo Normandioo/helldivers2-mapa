@@ -1,6 +1,6 @@
 {
   "name": "helldivers-mapa",
-  "version": "0.6.9",
+  "version": "0.6.10",
   "description": "Mapa em tempo real da Guerra Galáctica de Helldivers 2",
   "main": "main.js",
   "scripts": {
@@ -21,6 +21,7 @@
       "main.js",
       "preload.js",
       "upstream.js",
+      "estudio.js",
       "history.js",
       "renderer/**"
     ],

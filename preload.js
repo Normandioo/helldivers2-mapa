@@ -5,4 +5,9 @@ contextBridge.exposeInMainWorld('hd', {
   onUpdate: (cb) => ipcRenderer.on('hd:update', (_e, info) => cb(info)),
   installUpdate: () => ipcRenderer.invoke('hd:install'),
   checkUpdate: () => ipcRenderer.invoke('hd:check'),
+  exportar: () => ipcRenderer.invoke('hd:exportar'),
+  capa: (o) => ipcRenderer.invoke('hd:capa', o),
+  narracao: () => ipcRenderer.invoke('hd:narracao'),
+  narracaoEscolher: () => ipcRenderer.invoke('hd:narracaoEscolher'),
+  narracaoTirar: () => ipcRenderer.invoke('hd:narracaoTirar'),
 });
