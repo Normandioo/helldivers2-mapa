@@ -101,7 +101,7 @@ const GLOOM_NAME = ['', 'Borda do Gloom', 'Gloom leve', 'Gloom', 'Gloom denso'];
 const pname = (i) => (P[i] ? P[i][0] : 'Planeta ' + i);
 
 /* ================= Estado ================= */
-const HIST = { on: false, data: null, t: 0, idx: -1, playing: false, speed: 86400, status: null, livePending: false };
+const HIST = { on: false, data: null, t: 0, idx: -1, playing: false, speed: 86400, status: null };
 const S = {
   warId: null, info: null, status: null, assign: [], news: [], summary: null,
   fetchedAt: 0, source: '', planets: new Map(), fronts: [], moPlanets: new Set(),
@@ -143,12 +143,13 @@ async function loadStatus() {
   S.fetchedAt = Date.now();
   S.lastOk = Date.now();
   build(prev);
-  saveJSON(SNAP_KEY, { warId: S.warId, info: S.info, status: S.status, assign: S.assign, news: S.news, summary: S.summary, at: S.fetchedAt });
+  saveJSON(SNAP_KEY, { warId: S.warId, info: S.info, status: S.status, assign: S.assign, news: S.news, summary: S.summary, at: S.fetchedAt, assignAt: S.assignAt });
 }
 async function loadAssign() {
   const a = await get(`v2/Assignment/War/${S.warId}`);
   const before = new Set(S.assign.map((x) => x.id32));
   S.assign = a || [];
+  S.assignAt = Date.now(); // só quando a busca deu certo
   if (!S.firstLoad && !HIST.on) for (const x of S.assign) if (!before.has(x.id32)) toast('Nova Ordem Principal', x.setting?.overrideTitle || '', null, '#ffe200');
   computeMO();
   renderMO();
@@ -157,9 +158,8 @@ async function loadNews() {
   const n = await get(`NewsFeed/${S.warId}`);
   const known = new Set(S.news.map((x) => x.id));
   S.news = (n || []).sort((a, b) => b.published - a.published);
-  if (!S.firstLoad && !HIST.on) for (const x of S.news) if (!known.has(x.id)) toast('Novo despacho', (x.message || '').split('\n')[0].slice(0, 120), null, '#ffe200');
+  if (!S.firstLoad && !HIST.on) for (const x of S.news) if (!known.has(x.id)) toast('Novo despacho', (x.message || '').replace(/<[^>]+>/g, '').split('\n')[0].slice(0, 120), null, '#ffe200');
   renderNews();
-  renderTicker();
 }
 async function loadStation() {
   const st = S.status?.spaceStations?.[0]; if (!st) { S.station = null; return; }
@@ -240,8 +240,8 @@ function barraJogo(p) {
 }
 
 /* ================= Modelo ================= */
-function build(prev) {
-  const st = S.status, info = S.info;
+// hist: monta o mapa de uma amostra do gravador, sem avisos nem registro de velocidade, e devolve os planetas
+function build(prev, st = S.status, info = S.info, hist = false) {
   const prevOwner = new Map((prev?.planetStatus || []).map((p) => [p.index, p.owner]));
   const prevCamp = new Set((prev?.campaigns || []).map((c) => c.planetIndex));
   const prevEvt = new Set((prev?.planetEvents || []).map((e) => e.id));
@@ -281,7 +281,7 @@ function build(prev) {
       regions: (regions.get(pi.index) || []).map((r) => ({ ...r, max: regionInfo.get(pi.index + ':' + r.regionIndex)?.maxHealth || 0 })),
       effects: effects.get(pi.index) || 0, subs: presentes(subs.get(pi.index) || [], ps.owner, enemy), gloom: gloomOf.get(pi.index) || 0, void: voidOf.has(pi.index), gate: gateOf.has(pi.index), exo: exoOf.get(pi.index) || 0, seaf: seafOf.has(pi.index), flash: 0,
     };
-    if (lib != null) recordHist(p, now);
+    if (lib != null && !hist) recordHist(p, now);
     planets.set(pi.index, p);
 
     // Notificações de mudanças
@@ -302,7 +302,9 @@ function build(prev) {
   }
   // Mantém o brilho de mudança em andamento
   for (const [i, p] of planets) { const old = S.planets.get(i); if (old && old.flash && !p.flash) p.flash = old.flash; }
-  if (HIST.on) { HIST.livePending = true; return; }
+  if (hist) return planets;
+  S.live = planets; // o histórico usa este mapa para a data de hoje
+  if (HIST.on) return;
   S.planets = planets;
   liveJumps(planets);
   S.fronts = [...planets.values()].filter((p) => p.campaign);
@@ -403,7 +405,6 @@ function renderMO() {
   const rw = s.rewards?.length ? s.rewards : s.reward ? [s.reward] : [];
   $('moReward').innerHTML = rw.length ? `${ic('medal', 'big')}<span>Recompensa<br>${rw.some((r) => r.type === 1) ? 'Medalhas' : 'Itens'}</span><b>${rw.map((r) => fmt.format(r.amount)).join(' + ')}</b>` : '';
   $('moReward').hidden = !rw.length;
-  renderTicker();
 }
 $('moTasks').addEventListener('click', (e) => { const li = e.target.closest('li[data-planet]'); if (li) focusPlanet(+li.dataset.planet); });
 
@@ -437,7 +438,6 @@ function renderHeader() {
   animateNumber($('totalPlayers'), total);
   const byF = { 1: 0, 2: 0, 3: 0, 4: 0 }, plF = { 1: 0, 2: 0, 3: 0, 4: 0 };
   for (const p of all) { byF[p.owner] = (byF[p.owner] || 0) + 1; const f = p.campaign ? p.enemy : 1; plF[f] = (plF[f] || 0) + p.players; }
-  S.plF = plF;
   $('factionBar').innerHTML = [1, 2, 3, 4].map((f) => `<div title="${FACTIONS[f].name}: ${byF[f]} planetas" style="width:${(byF[f] / all.length) * 100}%;background:${FACTIONS[f].color}"></div>`).join('');
   $('factionLegend').innerHTML = [1, 2, 3, 4].map((f) => `<span>${fic(f)}${FACTIONS[f].name}<b>${byF[f]} planetas</b></span>`).join('');
   const label = { 2: 'Contra Terminídeos', 3: 'Contra Autômatos', 4: 'Contra Iluminados' };
@@ -507,17 +507,7 @@ function drawChart() {
 const chartResize = new ResizeObserver(drawChart);
 chartResize.observe($('chart'));
 
-/* Faixa de notícias e relógio */
-function renderTicker() {
-  if (!$('tickerTrack')) return;
-  const items = [];
-  const a = S.assign[0];
-  if (a) items.push(['Ordem Principal', a.setting?.overrideTitle || '']);
-  for (const g of S.status?.globalEvents || []) if (g.title) items.push(['Alto Comando', g.title]);
-  for (const n of S.news.slice(0, 5)) items.push(['Despacho', (n.message || '').replace(/<[^>]+>/g, '').split('\n')[0].slice(0, 160)]);
-  const html = items.map(([k, v]) => `<span><b>${esc(k)}</b>${esc(v)}</span>`).join('');
-  if ($('tickerTrack').dataset.h !== html) { $('tickerTrack').dataset.h = html; $('tickerTrack').innerHTML = html; }
-}
+/* Relógio */
 setInterval(() => {
   const now = new Date();
   $('warClock').innerHTML = `<b>${now.toLocaleTimeString('pt-BR')}</b> · ${now.toLocaleDateString('pt-BR')}`;
@@ -701,7 +691,7 @@ function hexA(hex, a) { const n = parseInt(hex.slice(1), 16); return `rgba(${n >
 // Cada célula de uma grade polar recebe o setor do planeta mais próximo.
 // As bordas entre células viram arcos e linhas radiais.
 const NR = 15, NT = 100, R0 = 0.13, R1 = 1.0;
-const SEC = { geo: loadJSON('hd-sectors-v1', null), key: null, info: null, cells: null, paths: new Map(), border: null, state: new Map() };
+const SEC = { geo: loadJSON('hd-sectors-v1', null), key: null, info: null, paths: new Map(), border: null, state: new Map() };
 const GEO_KEY = 'hd-sectors-v1';
 // Converte o SVG dos setores (centro 499,1; raio ~455) para as coordenadas dos planetas.
 function geoPaths(geo) {
@@ -783,7 +773,6 @@ function buildGridSectors(ps) {
       cells[i * NT + j] = best;
     }
   }
-  SEC.cells = cells;
   const rr = (i) => R0 + i * (R1 - R0) / NR, aa = (j) => j / NT * Math.PI * 2;
   SEC.paths = new Map();
   for (let i = 0; i < NR; i++) for (let j = 0; j < NT; j++) {
@@ -1019,7 +1008,6 @@ function drawBadges(ps, pr, key, t) {
 // Região do Void como no jogo: a área dos planetas engolidos (célula de cada planeta, como num diagrama de Voronoi),
 // preenchida de escuro estrelado e contornada em neon violeta. Calculada numa grade e convertida em contorno.
 const VOIDR = { key: null, path: null, stars: [] };
-const GLOOMR = { key: null, path: null, stars: [] };
 function voidRegion(ps) { return regionOf(ps, VOIDR, (p) => p.void, 0.14); }
 function regionOf(ps, VOIDR, pred, md) {
   const vp = ps.filter((p) => pred(p) && (p.x || p.y));
@@ -1120,10 +1108,8 @@ function gloomField(ps) {
     let best = Infinity, bp = null;
     for (const p of pts) { const dx = p.x - x, dy = p.y - y, d = dx * dx + dy * dy; if (d < best) { best = d; bp = p; } }
     if (!bp || !bp.gloom || best > MAXD) continue;
-    // um pouco mais claro na borda da célula
-    const fall = 1;
     const k = (j * N + i) * 4;
-    im.data[k] = 214; im.data[k + 1] = 158; im.data[k + 2] = 28; im.data[k + 3] = A[bp.gloom] * fall;
+    im.data[k] = 214; im.data[k + 1] = 158; im.data[k + 2] = 28; im.data[k + 3] = A[bp.gloom];
   }
   c.putImageData(im, 0, 0);
   // versão borrada, feita uma vez só (filtro por quadro pesa na GPU)
@@ -1549,14 +1535,20 @@ function jumpBoom(ac, kit, at, far, leave) {
 // Liga e desliga; o contexto de áudio só nasce no primeiro salto com som.
 const SOM = { on: loadJSON('som', true), ac: null, kit: null };
 // lista de [segundos a partir de agora, distância 0..1]
+const GRAV = { sons: null, t0: 0 }; // exportação quadro a quadro: os sons são anotados e mixados no fim
+const anotar = (som) => GRAV.sons.push({ t: (performance.now() - GRAV.t0) / 1000, ...som });
 function jumpSound(list, leave) {
-  if (!SOM.on || (document.hidden && !NAR.dest)) return;
+  if (!SOM.on) return;
+  if (GRAV.sons) return anotar({ salto: list, leave });
+  if (document.hidden && !NAR.dest) return;
   fx('som', () => {
     somPronto().resume(); // no navegador o áudio só sai depois de um clique ou tecla
     for (const [at, far] of list) jumpBoom(SOM.ac, SOM.kit, SOM.ac.currentTime + at, far, leave);
   });
 }
 const jumpFar = (k) => (k ? 0.4 + Math.random() * 0.5 : 0); // um navio soa perto, os outros longe
+// o estalo cai 0,45 s depois do início do som; o navio para JT.warp depois de aparecer
+const somChegada = (ships, spread) => jumpSound(ships.map((v, k) => [Math.max(0, (v.t * spread + JT.warp) / 1000 - 0.45), jumpFar(k)]), false);
 function somPronto() {
   if (!SOM.ac) {
     SOM.ac = new AudioContext(); SOM.kit = jumpKit(SOM.ac);
@@ -1569,8 +1561,9 @@ const NAR = { buf: null, nome: '', no: null, dest: null }; // narração; dest s
 const SONS = {}; // nome do momento -> som escolhido pelo usuário
 let sonsFalha = '';
 function toca(nome) {
-  const s = SONS[nome]; if (!s || !SOM.on || (document.hidden && !NAR.dest)) return;
+  const s = SONS[nome]; if (!s || !SOM.on || (document.hidden && !NAR.dest && !GRAV.sons)) return;
   const agora = performance.now(); if (agora - s.t < 250) return; s.t = agora;
+  if (GRAV.sons) return anotar({ nome });
   const ac = somPronto(); ac.resume();
   try { s.no?.stop(); } catch {}
   s.no = ac.createBufferSource(); s.no.buffer = s.buf; s.no.connect(SOM.vol); s.no.start();
@@ -1656,8 +1649,7 @@ function detectJumps(before, after) {
     const hold = !HIST.on || HIST.speed < 86400 ? 4000 : HIST.speed === 86400 ? 2500 : 1500;
     const ships = jumpSpots(JT.n);
     JUMP.list.push({ to: p.i, ships, t0: now, hold, end: now + JT.spread + hold });
-    // o estalo cai 0,45 s depois do início do som; o navio para JT.warp depois de aparecer
-    jumpSound(ships.map((v, k) => [Math.max(0, (v.t * JT.spread + JT.warp) / 1000 - 0.45), jumpFar(k)]), false);
+    somChegada(ships, JT.spread);
     JUMP.last = now; started = true;
     const txt = `+${fmt.format(gain)} Helldivers para ${p.name.toUpperCase()}`;
     if (HIST.on) histFeed([{ icon: 'rocket', f: 1, text: 'Salto em massa: ' + txt }]);
@@ -1711,13 +1703,10 @@ requestAnimationFrame(draw);
 
 /* Interação: arrastar, zoom, hover, clique */
 let drag = null;
-function pick(sx, sy) {
-  let best = null, bd = 18 * 18;
-  for (const p of S.planets.values()) {
-    const [x, y] = toScreen(p.x, p.y); const d = (x - sx) ** 2 + (y - sy) ** 2;
-    if (d < bd) { bd = d; best = p; }
-  }
-  return best;
+function planetaEm(sx, sy, raio = 18) {
+  let melhor = null, menor = raio;
+  for (const p of S.planets.values()) { const [x, y] = toScreen(p.x, p.y), d = Math.hypot(sx - x, sy - y); if (d < menor) { menor = d; melhor = p; } }
+  return melhor;
 }
 cv.addEventListener('pointerdown', (e) => { if (e.button) return; drag = { x: e.clientX, y: e.clientY, vx: view.tx, vy: view.ty, moved: false }; cv.setPointerCapture(e.pointerId); });
 cv.addEventListener('pointermove', (e) => {
@@ -1729,7 +1718,7 @@ cv.addEventListener('pointermove', (e) => {
     view.tx = view.x = drag.vx - dx / s; view.ty = view.y = drag.vy + dy / s;
     $('tip').hidden = true; return;
   }
-  const p = pick(sx, sy); S.hover = p ? p.i : null;
+  const p = planetaEm(sx, sy); S.hover = p ? p.i : null;
   const tip = $('tip');
   if (!p) { tip.hidden = true; return; }
   const ctl = faction(p.owner);
@@ -1745,7 +1734,7 @@ cv.addEventListener('pointermove', (e) => {
 cv.addEventListener('pointerup', (e) => {
   cv.classList.remove('drag');
   if (drag && !drag.moved) {
-    const r = cv.getBoundingClientRect(); const p = pick(e.clientX - r.left, e.clientY - r.top);
+    const r = cv.getBoundingClientRect(); const p = planetaEm(e.clientX - r.left, e.clientY - r.top);
     if (p) { toca('clique'); focusPlanet(p.i); } else { S.selected = null; $('detail').hidden = true; renderFronts(); }
   }
   drag = null;
@@ -1754,7 +1743,7 @@ cv.addEventListener('pointerup', (e) => {
 const MARKS = new Map(); // planeta -> quando foi marcado
 cv.addEventListener('contextmenu', (e) => {
   e.preventDefault(); drag = null;
-  const r = cv.getBoundingClientRect(); const p = pick(e.clientX - r.left, e.clientY - r.top);
+  const r = cv.getBoundingClientRect(); const p = planetaEm(e.clientX - r.left, e.clientY - r.top);
   if (p && !MARKS.delete(p.i)) MARKS.set(p.i, performance.now());
 });
 function drawMarks(t, pr) {
@@ -1850,7 +1839,7 @@ async function start() {
   const snap = loadJSON(SNAP_KEY, null);
   if (snap?.status && snap?.info) {
     Object.assign(S, { warId: snap.warId, info: snap.info, status: snap.status, assign: snap.assign || [], news: snap.news || [], summary: snap.summary, fetchedAt: snap.at, lastOk: snap.at });
-    S.assignAt = snap.at;
+    S.assignAt = snap.assignAt || snap.at;
     build(null); renderNews(); renderStats();
     S.firstLoad = true;
   }
@@ -1859,7 +1848,6 @@ async function start() {
   get('geo/sectors').then((g) => { if (g?.paths) { SEC.geo = g; SEC.key = null; saveJSON(GEO_KEY, g); } }).catch(() => {});
   try {
     await loadInfo();
-    S.assignAt = Date.now();
     await Promise.all([loadAssign().catch(() => {}), loadNews().catch(() => {})]);
     await loadStatus();
     loadSummary().catch(() => {});
@@ -1871,7 +1859,7 @@ async function start() {
     return;
   }
   every(loadStatus, POLL.status);
-  every(async () => { S.assignAt = Date.now(); await loadAssign(); }, POLL.assign);
+  every(loadAssign, POLL.assign);
   every(loadNews, POLL.news);
   every(() => loadStation().catch(() => {}), POLL.assign); // sem as ações da DSS o mapa continua valendo
   every(loadSummary, POLL.summary);
@@ -1982,12 +1970,16 @@ function histFeed(list, reset) {
 }
 function moTitles(mo) { return [...String(mo || '').matchAll(/[A-Z]\d+-\d+-\d+ ([^,]+)/g)].map((m) => m[1].trim().replace(/^MAJOR ORDER\s*-\s*/i, '')).filter((v, k, a) => v && a.indexOf(v) === k); }
 
+// a amostra guarda cada planeta como lista [índice, dono, vida, helldivers, regeneração]; a posição vem do WarInfo
+const amostraStatus = (s) => ({ ...s, planetStatus: s.planetStatus.map(([index, owner, health, players, regenPerSecond]) => ({ index, owner, health, players, regenPerSecond })) });
 let histUiAt = 0;
 function histSeek(t, jumped) {
   const D = HIST.data; if (!D) return;
   const last = D.ts[D.ts.length - 1];
   HIST.t = Math.max(D.ts[0], Math.min(Math.max(last, Date.now() / 1000), t));
-  const idx = lowerIdx(D.ts, HIST.t);
+  // o arquivo da comunidade atrasa dias: depois do último registro, "hoje" é o mapa ao vivo (idx além do fim)
+  const hoje = S.live && HIST.t > last && new Date(HIST.t * 1000).toDateString() === new Date().toDateString();
+  const idx = hoje ? D.ts.length : lowerIdx(D.ts, HIST.t);
   if (idx !== HIST.idx) {
     const from = HIST.idx;
     histApply(idx);
@@ -1998,10 +1990,18 @@ function histSeek(t, jumped) {
     histFeed(caps.slice(-6), jumped || idx < from);
     HIST.idx = idx;
     const before = S.planets;
-    S.planets = histPlanets();
+    const r = !hoje && idx >= D.nC ? D.rec[idx - D.nC] : null; // amostra do gravador
+    if (r) { HIST.status = amostraStatus(r.s); S.planets = build(null, HIST.status, S.info, true); }
+    else if (hoje) { HIST.status = null; S.planets = S.live; } // ataques e DSS também vêm do ao vivo
+    else S.planets = histPlanets();
     if (jumped || idx < from) { JUMP.list = []; PFX.length = 0; }
     else {
       detectJumps(before, S.planets);
+      if (from >= D.nC) for (const [i, p] of S.planets) { // o gravador não tem legendas: quem mudou de dono entre duas amostras
+        const o = before.get(i); if (!o || o.owner === p.owner) continue;
+        planetFx(i, p.owner === 1 ? 'won' : 'lost', p.owner === 1 ? o.owner : p.owner);
+        histFeed([{ icon: p.owner === 1 ? 'flag' : 'warn', f: p.owner, text: p.owner === 1 ? `${p.name} libertado` : `${p.name} caiu para os ${faction(p.owner).name}` }]);
+      }
       for (const ev of D.events) if (ev[0] > from && ev[0] <= idx) for (const [type, F, pl] of ev[3]) if (PFX_OF[type]) for (const i of pl) planetFx(i, PFX_OF[type], F || before.get(i)?.enemy);
     }
     S.fronts = [...S.planets.values()].filter((p) => p.campaign);
@@ -2234,6 +2234,7 @@ function rotPaint() {
   // clicar num planeta troca o planeta do cartão
   if (S.selected !== rotSel) { rotSel = S.selected; if (rotSel != null && ROT.tipo === 'planeta') ROT.planeta = rotSel; }
   rotData();
+  if (!vert()) return; // fora do vídeo em pé nada disso aparece
   const temTitulo = !!ROT.titulo.trim();
   put('rTitulo', temTitulo ? `<b>${esc(ROT.titulo)}</b>${ROT.fase.trim() ? `<span class="${ROT.estado}">${ic({ andamento: 'flag', exito: 'check', falha: 'close' }[ROT.estado])}${esc(ROT.fase)}${ROT.estado === 'andamento' ? '' : ' · ' + ESTADOS[ROT.estado]}</span>` : ''}` : '');
   document.body.classList.toggle('rtitulo', temTitulo);
@@ -2370,7 +2371,7 @@ function drawDrama(t) {
       if (vivo && seg >= 1.2 && !drama.frota) { // o mesmo salto dos destróieres do mapa
         drama.frota = { at: [p.x, p.y], ships: jumpSpots(JT.n), t0: t, spread: 700, end: Infinity };
         JUMP.movs.push(drama.frota);
-        jumpSound(drama.frota.ships.map((v, k) => [Math.max(0, (v.t * 700 + JT.warp) / 1000 - 0.45), jumpFar(k)]), false);
+        somChegada(drama.frota.ships, 700);
       }
       const n = Math.round(p.players * (1 - (1 - entre(seg, 1.4, 3.6)) ** 2));
       plaquinha(x, y - 34, `${fmt.format(n)} HELLDIVERS`, '#ffe900', entre(seg, 1.4, 1.65));
@@ -2443,11 +2444,6 @@ function drawSetas(t) {
   }
   ctx.restore();
 }
-const planetaEm = (sx, sy) => {
-  let melhor = null, menor = 22;
-  for (const p of S.planets.values()) { const [x, y] = toScreen(p.x, p.y), d = Math.hypot(sx - x, sy - y); if (d < menor) { menor = d; melhor = p; } }
-  return melhor;
-};
 const setaEm = (sx, sy) => ROT.setas.findLastIndex((a) => {
   const [p, q] = pontas(a); if (!p || !q) return false;
   const [x1, y1] = toScreen(p.x, p.y), [x2, y2] = toScreen(q.x, q.y);
@@ -2480,7 +2476,7 @@ function frotasDosMovs(t) {
     if (frotas.has(id)) continue;
     const g = { at: [...at], ships: jumpSpots(JT.n), t0: t, spread: 600, end: Infinity };
     JUMP.movs.push(g); frotas.set(id, g);
-    jumpSound(g.ships.map((v, k) => [Math.max(0, (v.t * g.spread + JT.warp) / 1000 - 0.45), jumpFar(k)]), false);
+    somChegada(g.ships, g.spread);
   }
 }
 const noMapa = (e) => { const r = cv.getBoundingClientRect(); return [e.clientX - r.left, e.clientY - r.top]; };
@@ -2492,7 +2488,7 @@ $('mapWrap').addEventListener('pointerdown', (e) => {
   if (e.button || !vert()) return;
   const [sx, sy] = noMapa(e);
   if (mirando != null) {
-    const p = planetaEm(sx, sy); if (!p) return; // arrastar o mapa continua valendo
+    const p = planetaEm(sx, sy, 22); if (!p) return; // arrastar o mapa continua valendo
     e.stopPropagation(); camTween = null;
     if (p.i !== mirando) { novaSeta(mirando, p.i); mira(null); rotSave(); rotForm(); }
     return;
@@ -2577,6 +2573,7 @@ ed.innerHTML = `<h2>Roteiro do vídeo</h2>
   </fieldset>
   <fieldset class="studio"><legend>Publicar</legend>
     <button class="key" data-acao="exportar">Exportar vídeo (MP4)</button>
+    <button data-acao="rascunho">Rascunho rápido (30 fps)</button>
     <label>Título da capa<input name="capa" placeholder="A queda de Tarsh"></label>
     <button data-acao="capa">Salvar capa (imagem)</button>
   </fieldset>
@@ -2681,7 +2678,7 @@ for (const el of ed.querySelectorAll('.studio')) el.hidden = !window.hd?.exporta
 
 function narToca() {
   narPara();
-  if (!NAR.buf) return;
+  if (!NAR.buf || GRAV.sons) return; // na exportação a narração entra na mixagem
   const ac = somPronto(); ac.resume();
   NAR.no = ac.createBufferSource(); NAR.no.buffer = NAR.buf; NAR.no.connect(ac.destination);
   if (NAR.dest) NAR.no.connect(NAR.dest);
@@ -2696,6 +2693,7 @@ async function narCarrega(r) {
 const narTexto = () => { $('rNar').textContent = NAR.buf ? `${NAR.nome} · ${Math.round(NAR.buf.duration)} s (cenas: ${Math.round(ROT.cenas.reduce((a, c) => a + c.dur, 0))} s)` : 'Nenhum áudio escolhido.'; };
 window.hd?.narracao?.().then(narCarrega).catch(() => narTexto());
 window.hd?.sons?.().then(sonsCarrega).catch(() => {});
+window.hd?.onProgresso?.((p) => { const s = $('pausaTxt'); if (s) s.textContent = `${Math.round(p * 100)}% · o mapa volta quando terminar.`; });
 narTexto();
 
 // Marcar no ritmo: a narração toca e cada Espaço encerra a cena atual no tempo em que foi apertado.
@@ -2767,16 +2765,18 @@ function estudioAcao(a) {
   else if (a === 'narTirar') window.hd.narracaoTirar().then(() => narCarrega(null));
   else if (a === 'ritmo') marcarRitmo();
   else if (a === 'exportar') publicar(a, () => window.hd.exportar(), 'Gravando o vídeo…');
+  else if (a === 'rascunho') publicar(a, () => window.hd.exportar(true), 'Gravando o rascunho…');
   else if (a === 'capa') publicar(a, () => window.hd.capa({ cam: [view.tx, view.ty, view.tz], t: HIST.on ? HIST.t : null, planeta: S.selected ?? [...MARKS.keys()][0] ?? null, titulo: ROT.capa || ROT.titulo }), 'Montando a capa…');
   else return false;
   return true;
 }
 async function publicar(acao, fazer, aviso) {
-  if (acao === 'exportar' && !ROT.cenas.length) return toast('Vídeo', 'Salve pelo menos uma cena antes de exportar.');
+  if (acao !== 'capa' && !ROT.cenas.length) return toast('Vídeo', 'Salve pelo menos uma cena antes de exportar.');
   tocar(false); rotSave();
   const b = ed.querySelector(`[data-acao=${acao}]`), antes = b.textContent;
   b.disabled = true; b.textContent = aviso;
-  pausado = true; $('app').insertAdjacentHTML('beforeend', `<div id="pausa">${esc(aviso)}<small>O mapa volta quando terminar.</small></div>`);
+  pausado = true; $('app').insertAdjacentHTML('beforeend', `<div id="pausa">${esc(aviso)}<small id="pausaTxt">O mapa volta quando terminar.</small>${acao === 'capa' ? '' : '<button class="key" id="pausaCancelar">Cancelar</button>'}</div>`);
+  $('pausaCancelar')?.addEventListener('click', () => window.hd.cancelar());
   try {
     const f = await fazer();
     if (f) toast('Arquivo salvo', f);
@@ -2796,22 +2796,68 @@ const aponta = (cam) => { camTween = null; view.x = view.tx = cam[0]; view.y = v
 const noHistorico = async (t) => { if (t) { await histOpen(); histSeek(t, true); } else if (HIST.on) histClose(); };
 const marca = (lista) => { MARKS.clear(); for (const i of lista) MARKS.set(i, performance.now()); };
 
+// deixa o mapa parado na primeira cena, com tudo baixado
+async function preparaRoteiro() {
+  await prepara();
+  const c = ROT.cenas[0];
+  if (ROT.cenas.some((v) => v.t)) await histOpen();
+  await noHistorico(c.t);
+  aponta(c.cam); marca(c.marcas);
+  Object.assign(ROT, { titulo: c.titulo, fase: c.fase, estado: c.estado, tipo: '', texto: '', painel: false, movs: [] });
+  await narCarrega(await window.hd.narracao());
+  await sonsCarrega(await window.hd.sons());
+  for (const v of ROT.cenas) prebaixa(arteBioma(S.planets.get(v.planeta)?.meta?.[2]));
+  prebaixa(ARTE_DSS);
+  await espera(5000); // ícones, texturas e fundos chegam
+}
+
+// os sons anotados, cada um no seu instante, e a narração desde o começo
+function mixar(sons, segundos) {
+  const ac = new OfflineAudioContext(2, Math.ceil(segundos * 48000), 48000);
+  const kit = jumpKit(ac), vol = ac.createGain(); vol.gain.value = 0.8; kit.out.connect(vol).connect(ac.destination);
+  const fonte = (buf, saida, em) => { const no = ac.createBufferSource(); no.buffer = buf; no.connect(saida); no.start(em); return no; };
+  const anterior = {}; // como no toca(): o som novo corta o anterior de mesmo nome
+  for (const s of sons) {
+    if (s.salto) for (const [at, far] of s.salto) jumpBoom(ac, kit, s.t + at, far, s.leave);
+    else { anterior[s.nome]?.stop(s.t); anterior[s.nome] = fonte(SONS[s.nome].buf, vol, s.t); }
+  }
+  if (NAR.buf) fonte(NAR.buf, ac.destination, 0);
+  return ac.startRendering();
+}
+
+const carregaScript = (src) => new Promise((ok, nao) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => nao(new Error('Não abriu ' + src)); document.head.append(s); });
+
 // chamadas pela janela escondida de gravação (estudio.js)
 window.hdEstudio = {
+  // 60 fps de verdade: o relógio (relogio.js) só anda um quadro por vez, depois que o anterior foi fotografado
   async gravar() {
+    await carregaScript('mediabunny.min.js'); // só esta janela precisa
+    await preparaRoteiro();
+    const M = window.Mediabunny, saida = new M.Output({ format: new M.Mp4OutputFormat({ fastStart: 'in-memory' }), target: new M.BufferTarget() });
+    const video = new M.VideoSampleSource({ codec: 'avc', bitrate: 12e6 }), audio = new M.AudioBufferSource({ codec: 'aac', bitrate: 192e3 });
+    saida.addVideoTrack(video, { frameRate: 60 }); saida.addAudioTrack(audio);
+    await saida.start();
+    const total = ROT.cenas.reduce((a, c) => a + c.dur, 0) * 60 + 24;
+    window.__relogio.manual();
+    GRAV.sons = []; GRAV.t0 = performance.now();
+    tocar(true);
+    let n = 0;
+    for (let sobra = 24; tocando || sobra-- > 0; n++) {
+      await window.__relogio.quadro();
+      const quadro = new M.VideoSample(await window.hd.foto(Math.min(1, n / total)), { format: 'BGRX', codedWidth: 1080, codedHeight: 1920, timestamp: n / 60, duration: 1 / 60 });
+      await video.add(quadro); // segura quando o codificador fica para trás
+      quadro.close();
+    }
+    window.__relogio.solta();
+    await audio.add(await mixar(GRAV.sons, n / 60));
+    await saida.finalize();
+    return new Uint8Array(saida.target.buffer);
+  },
+  // rascunho: grava a janela em tempo real, rápido e a ~30 fps
+  async rascunho() {
     // o pedido de captura precisa vir antes de qualquer espera longa
     const tela = await navigator.mediaDevices.getDisplayMedia({ video: { frameRate: 30, width: 1080, height: 1920 } });
-    await prepara();
-    const c = ROT.cenas[0];
-    if (ROT.cenas.some((v) => v.t)) await histOpen();
-    await noHistorico(c.t);
-    aponta(c.cam); marca(c.marcas);
-    Object.assign(ROT, { titulo: c.titulo, fase: c.fase, estado: c.estado, tipo: '', texto: '', painel: false, movs: [] });
-    await narCarrega(await window.hd.narracao());
-    await sonsCarrega(await window.hd.sons());
-    for (const v of ROT.cenas) prebaixa(arteBioma(S.planets.get(v.planeta)?.meta?.[2]));
-    prebaixa(ARTE_DSS);
-    await espera(5000); // ícones, texturas e fundos chegam
+    await preparaRoteiro();
     const ac = somPronto(); await ac.resume();
     NAR.dest = ac.createMediaStreamDestination(); SOM.vol.connect(NAR.dest);
     tela.addTrack(NAR.dest.stream.getAudioTracks()[0]);

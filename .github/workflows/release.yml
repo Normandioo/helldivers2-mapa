@@ -16,6 +16,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false # o token não fica em disco enquanto o npm instala as dependências
       - name: Ver se esta versão já foi publicada
         id: check
         shell: bash
@@ -24,7 +26,8 @@ jobs:
         run: |
           VER=$(node -p "require('./package.json').version")
           echo "version=$VER" >> "$GITHUB_OUTPUT"
-          if gh release view "v$VER" >/dev/null 2>&1; then
+          # uma release que falhou no meio (sem latest.yml) é refeita
+          if gh release view "v$VER" --json assets,isDraft --jq 'select(.isDraft | not) | .assets[].name' 2>/dev/null | grep -qx latest.yml; then
             echo "skip=true" >> "$GITHUB_OUTPUT"
             echo "A versão v$VER já existe, nada a fazer."
           fi
@@ -35,6 +38,10 @@ jobs:
           cache: npm
       - run: npm ci
         if: steps.check.outputs.skip != 'true'
+      - name: Abrir o app e esperar o mapa carregar
+        if: steps.check.outputs.skip != 'true'
+        run: npm test
+        timeout-minutes: 5
       - run: npx electron-builder --win nsis --publish never
         if: steps.check.outputs.skip != 'true'
       - name: Publicar a Release
@@ -44,6 +51,11 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           VER=${{ steps.check.outputs.version }}
-          gh release create "v$VER" --target "$GITHUB_SHA" --title "Versão $VER" \
-            --notes "Baixe o arquivo Mapa-Guerra-Galactica-Setup-$VER.exe e execute. Depois de instalado, o app se atualiza sozinho." \
-            dist/*.exe dist/*.blockmap dist/latest.yml
+          if gh release view "v$VER" >/dev/null 2>&1; then
+            gh release upload "v$VER" dist/*.exe dist/*.blockmap dist/latest.yml --clobber
+            gh release edit "v$VER" --draft=false
+          else
+            gh release create "v$VER" --target "$GITHUB_SHA" --title "Versão $VER" \
+              --notes "Baixe o arquivo Mapa-Guerra-Galactica-Setup-$VER.exe e execute. Depois de instalado, o app se atualiza sozinho." \
+              dist/*.exe dist/*.blockmap dist/latest.yml
+          fi

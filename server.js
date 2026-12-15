@@ -10,7 +10,8 @@ const PORT = Number(process.env.PORT) || 5173;
 
 http
   .createServer(async (req, res) => {
-    const url = new URL(req.url, 'http://x');
+    let url;
+    try { url = new URL(req.url, 'http://x'); } catch { return res.writeHead(400).end(); }
     if (url.pathname.startsWith('/api/')) {
       try {
         const out = await getWar(decodeURIComponent(url.pathname.slice(5)));

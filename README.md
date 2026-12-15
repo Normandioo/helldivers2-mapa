@@ -27,7 +27,8 @@ node server.js     # depois abra http://localhost:5173
 
 - `npm run dist` gera o instalador `Mapa-Guerra-Galactica-Setup-<versão>.exe` na pasta `dist/` (precisa ser rodado no Windows).
 - No GitHub, o workflow `.github/workflows/release.yml` gera o instalador e publica a Release `v<versão>` sempre que a versão do `package.json` muda na branch `main`.
-- O app instalado procura versões novas nessas Releases ao abrir e a cada 4 horas, baixa em segundo plano e mostra um botão “Reiniciar e atualizar”. Se você só fechar o app, a versão nova é instalada sozinha.
+- O app instalado procura versões novas nessas Releases ao abrir, a cada 10 minutos e ao voltar para a janela, baixa em segundo plano e mostra um botão “Reiniciar e atualizar”. Se você só fechar o app, a versão nova é instalada sozinha.
+- Antes de publicar, o GitHub roda `npm test`: abre o app sem mostrar a janela, com dados falsos, e espera o mapa carregar.
 - Para lançar uma versão: aumente `version` no `package.json` e envie o commit para a `main`.
 
 ## De onde vêm os dados
@@ -35,6 +36,7 @@ node server.js     # depois abra http://localhost:5173
 - **API oficial do jogo** (`api.live.prod.thehelldiversgame.com`), a mesma que o jogo usa, em português (pt-BR). É a fonte principal.
 - **API comunitária** (`api.helldivers2.dev`), usada automaticamente se a oficial falhar.
 - **Contorno dos setores**: mapa de setores de TauCetiV (helldivers.wiki.gg), licença GPL, publicado em [helldivers-2/companion](https://github.com/helldivers-2/companion). O app baixa esse arquivo ao abrir (não vem embutido) e guarda uma cópia; se não conseguir, calcula os setores a partir dos planetas.
+- **MP4**: [Mediabunny](https://github.com/Vanilagy/mediabunny) (MPL-2.0), em `renderer/mediabunny.min.js`, sem alterações; licença em `renderer/mediabunny.LICENSE`.
 - **Fontes**: Chakra Petch (SIL Open Font License), embutidas em `renderer/fonts`. Se a fonte FS Sinclair estiver instalada no Windows, o app usa ela no lugar.
 - **Símbolos das facções**: os do jogo, baixados ao abrir do repositório [helldivers-2/companion](https://github.com/helldivers-2/companion) (não vêm dentro do app). Sem internet, o app usa desenhos próprios.
 - **Fundos dos cartões** (paisagens dos biomas e a DSS em órbita): capturas do jogo (propriedade da Arrowhead), baixadas ao usar da [Helldivers Wiki.gg](https://helldivers.wiki.gg). Paisagens enviadas por Tech Support Squid, TauCetiV, SoundwaveAeron e Takapy; DSS por Amazushi. Sem internet, o cartão fica sem imagem.
@@ -83,11 +85,11 @@ renderer/      interface: index.html, style.css, app.js, planets.js
 - **Sons**: em **Escolher pasta dos sons**, aponte uma pasta sua com `zoom-in`, `zoom-out`, `clique`, `cartao` e `conquista` (wav ou mp3). Eles tocam no app e saem no vídeo exportado. O app não traz áudio do jogo.
 - **Montar roteiro do dia**: cria as cenas com a situação atual (resumo, Ordem Principal, batalhas e DSS). As suas cenas voltam com **Voltar às cenas anteriores**. A cena de planetas perdidos ou libertados usa o arquivo da comunidade, que pode estar alguns dias atrasado, e mostra a data.
 - **Narração**: escolha um áudio e use **Marcar as cenas no ritmo** (`Espaço` encerra cada cena, `Esc` para).
-- **Exportar vídeo (MP4)**: grava o roteiro em 1080×1920, com som, sem OBS. A gravação é em tempo real e o mapa fica parado até terminar. Só no app instalado ou no Electron, não no modo navegador.
+- **Exportar vídeo (MP4)**: grava o roteiro em 1080×1920 a 60 fps, com som, sem OBS. O vídeo é montado quadro a quadro, então leva de 4 a 5 minutos por minuto de vídeo (varia com o computador); há **Cancelar**, e o mapa fica parado até terminar. **Rascunho rápido (30 fps)** grava em tempo real. Só no app instalado ou no Electron, não no modo navegador.
 - **Salvar capa**: imagem 1080×1920 com o planeta selecionado e o título.
 - **Guia do Shorts**: mostra por cima, de forma aproximada, o que os botões e a legenda do Shorts cobrem. Não aparece no vídeo.
 - **Barra do planeta**: azul é o nosso avanço, a cor listrada é o inimigo (na defesa, o tempo já gasto) e os ícones marcam onde cada cidade abre. O ritmo por hora aparece depois de alguns minutos com o mapa aberto. Ao vivo, **Precisa ~X%** é a parte de todos os Helldivers necessária para vencer uma defesa a tempo (ou, numa libertação, só para parar de perder terreno) e **Previsão** é o prazo de uma libertação que está avançando; são estimativas lineares pelos últimos 30 minutos.
 - **Nomes em português**: os biomas são traduzidos pelo app, porque a API só os fornece em inglês; podem diferir do jogo. Os nomes das cidades ficam como no original.
 - **Marcar alvos**: o botão direito num planeta põe ou tira um círculo amarelo; `X` apaga todos.
 - **Saltos em massa**: quando um planeta recebe de uma vez uma fatia grande dos Helldivers, sete Super Destroyers chegam em warp em volta dele, com o selo da caveira. Com a reprodução a 1 dia/s ou mais, só os maiores saltos aparecem. Ao vivo, o app compara com a situação de até 10 minutos atrás. Ao vivo, os três planetas com mais Helldivers ficam sempre com quatro destróieres menores, sem som. Na chegada e na saída de um salto toca um estrondo gerado pelo próprio app (sem arquivo de áudio); o botão **Som**, no canto superior direito, desliga.
-- Dados do histórico: projeto comunitário [crosswaveomega/helldiversplanettable](https://github.com/crosswaveomega/helldiversplanettable), que registra a API do jogo a cada poucas horas. O app baixa cerca de 7 MB na primeira vez e guarda em cache por 6 horas.
+- Dados do histórico: projeto comunitário [crosswaveomega/helldiversplanettable](https://github.com/crosswaveomega/helldiversplanettable), que registra a API do jogo a cada poucas horas. O app baixa cerca de 7 MB na primeira vez e guarda em cache por 6 horas. Desde 15/12/2026 o app completa com o gravador próprio (pasta `gravador/`, Cloudflare Workers + D1), que guarda a API do jogo a cada 5 minutos.

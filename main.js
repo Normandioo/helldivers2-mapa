@@ -12,6 +12,7 @@ function createWindow() {
     minHeight: 600,
     backgroundColor: '#000000',
     title: 'Mapa da Guerra Galáctica',
+    show: !process.env.HD_TESTE, // npm test abre sem aparecer
     icon: path.join(__dirname, 'renderer', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
@@ -22,6 +23,7 @@ function createWindow() {
     },
   });
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'));
+  win.webContents.on('will-navigate', (e) => e.preventDefault()); // a ponte window.hd é só para a tela do app
   win.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) shell.openExternal(url);
     return { action: 'deny' };

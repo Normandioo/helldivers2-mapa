@@ -5,7 +5,10 @@ contextBridge.exposeInMainWorld('hd', {
   onUpdate: (cb) => ipcRenderer.on('hd:update', (_e, info) => cb(info)),
   installUpdate: () => ipcRenderer.invoke('hd:install'),
   checkUpdate: () => ipcRenderer.invoke('hd:check'),
-  exportar: () => ipcRenderer.invoke('hd:exportar'),
+  exportar: (rascunho) => ipcRenderer.invoke('hd:exportar', rascunho),
+  cancelar: () => ipcRenderer.invoke('hd:cancelar'),
+  onProgresso: (cb) => ipcRenderer.on('hd:progresso', (_e, p) => cb(p)),
+  foto: (p) => ipcRenderer.invoke('hd:foto', p), // só a janela de gravação tem quem responda
   capa: (o) => ipcRenderer.invoke('hd:capa', o),
   narracao: () => ipcRenderer.invoke('hd:narracao'),
   narracaoEscolher: () => ipcRenderer.invoke('hd:narracaoEscolher'),

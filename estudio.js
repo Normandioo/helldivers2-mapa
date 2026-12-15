@@ -34,39 +34,62 @@ module.exports = (janela, preload) => {
     return lerSons(r.filePaths[0]);
   });
 
-  let ocupado = false;
-  async function estudio(fazer) {
+  const CANCELADA = 'Gravação cancelada.';
+  let ocupado = false, parar = null;
+  ipcMain.handle('hd:cancelar', () => parar?.());
+  // quadros: a página recebe o relógio manual e pede uma foto por quadro
+  async function estudio(fazer, { quadros = false, tempoReal = false } = {}) {
     if (ocupado) throw new Error('Já existe uma gravação em andamento.');
     ocupado = true;
-    let w;
+    let w, limite;
+    const dono = janela(), fechou = () => parar?.();
     try {
-      const dados = await janela().webContents.executeJavaScript('JSON.stringify(localStorage)'); // cenas e preferências
+      const falha = new Promise((_, nao) => { parar = (m = CANCELADA) => nao(new Error(m)); });
+      dono.once('closed', fechou); // fechar o app no meio não pode deixar a gravação presa escondida
+      const dados = await dono.webContents.executeJavaScript('JSON.stringify(localStorage)'); // cenas e preferências
       const ses = session.fromPartition('estudio'); // sessão separada: o zoom daqui não vaza para a janela aberta
       ses.setDisplayMediaRequestHandler((req, cb) => cb({ video: req.frame })); // grava só a própria janela
       w = new BrowserWindow({ show: false, frame: false, enableLargerThanScreen: true, width: 1080, height: 1920, useContentSize: true,
         webPreferences: { preload, contextIsolation: true, nodeIntegration: false, sandbox: true, offscreen: true, backgroundThrottling: false, partition: 'estudio', autoplayPolicy: 'no-user-gesture-required' } });
       w.setContentSize(1080, 1920); // no construtor o Windows limita ao tamanho da tela
-      w.webContents.setFrameRate(30);
-      const pagina = path.join(__dirname, 'renderer', 'index.html');
-      await w.loadFile(pagina);
-      await w.webContents.executeJavaScript(`localStorage.clear(); for (const [k, v] of Object.entries(${dados})) localStorage.setItem(k, v)`);
-      await w.loadFile(pagina);
-      w.webContents.setZoomFactor(2); // 540×960 na página, como no vídeo em pé
-      return await fazer(w);
+      w.webContents.setFrameRate(quadros ? 60 : 30);
+      // se travar, o mapa não pode ficar em "Gravando" para sempre; na gravação quadro a quadro o prazo recomeça a cada foto
+      const cenas = JSON.parse(JSON.parse(dados)['hd-roteiro-v1'] || '{}').cenas || [];
+      const prazo = (tempoReal ? cenas.reduce((a, c) => a + (+c.dur || 5), 0) * 1000 : 0) + 5 * 60e3;
+      limite = setTimeout(() => parar('A gravação travou e foi cancelada.'), prazo);
+      w.webContents.ipc.handle('hd:foto', async (_e, p) => {
+        limite.refresh();
+        if (!dono.isDestroyed()) dono.webContents.send('hd:progresso', p);
+        let img = await w.webContents.capturePage();
+        if (img.getSize().width !== 1080) img = img.resize({ width: 1080, height: 1920 }); // tela com zoom do Windows
+        return img.toBitmap();
+      });
+      return await Promise.race([falha, (async () => {
+        const pagina = path.join(__dirname, 'renderer', 'index.html');
+        await w.loadFile(pagina);
+        await w.webContents.executeJavaScript(`localStorage.clear(); for (const [k, v] of Object.entries(${dados})) localStorage.setItem(k, v)`);
+        await w.loadFile(pagina, quadros ? { query: { gravar: '1' } } : {});
+        w.webContents.setZoomFactor(2); // 540×960 na página, como no vídeo em pé
+        return fazer(w);
+      })()]);
     } finally {
+      clearTimeout(limite);
+      if (!dono.isDestroyed()) dono.removeListener('closed', fechou);
       if (w && !w.isDestroyed()) w.destroy();
-      ocupado = false;
+      parar = null; ocupado = false;
     }
   }
 
   const destino = async (title, nome, ext) => {
-    const r = await dialog.showSaveDialog(janela(), { title, defaultPath: path.join(app.getPath(ext === 'mp4' ? 'videos' : 'pictures'), `${nome}-${new Date().toISOString().slice(0, 10)}.${ext}`), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
+    const r = await dialog.showSaveDialog(janela(), { title, defaultPath: path.join(app.getPath(ext === 'mp4' ? 'videos' : 'pictures'), `${nome}-${new Date().toLocaleDateString('sv')}.${ext}`), filters: [{ name: ext.toUpperCase(), extensions: [ext] }] });
     return r.canceled ? null : r.filePath;
   };
-  ipcMain.handle('hd:exportar', async () => {
+  ipcMain.handle('hd:exportar', async (_e, rascunho) => {
     const f = await destino('Salvar o vídeo', 'guerra-galactica', 'mp4');
     if (!f) return null;
-    fs.writeFileSync(f, await estudio((w) => w.webContents.executeJavaScript('hdEstudio.gravar()', true)));
+    try {
+      fs.writeFileSync(f, await estudio((w) => w.webContents.executeJavaScript(`hdEstudio.${rascunho ? 'rascunho' : 'gravar'}()`, true), { quadros: !rascunho, tempoReal: !!rascunho }));
+    } catch (e) { if (e.message === CANCELADA) return null; throw e; }
     return f;
   });
   ipcMain.handle('hd:capa', async (_e, o) => {
