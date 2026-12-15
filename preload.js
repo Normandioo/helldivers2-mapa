@@ -10,4 +10,6 @@ contextBridge.exposeInMainWorld('hd', {
   narracao: () => ipcRenderer.invoke('hd:narracao'),
   narracaoEscolher: () => ipcRenderer.invoke('hd:narracaoEscolher'),
   narracaoTirar: () => ipcRenderer.invoke('hd:narracaoTirar'),
+  sons: () => ipcRenderer.invoke('hd:sons'),
+  sonsEscolher: () => ipcRenderer.invoke('hd:sonsEscolher'),
 });

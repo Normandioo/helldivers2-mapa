@@ -15,6 +15,25 @@ module.exports = (janela, preload) => {
     return ler(r.filePaths[0]);
   });
 
+  // Sons do usuário: uma pasta dele com um arquivo por momento. Áudio do jogo não vem no app.
+  const NOMES = ['zoom-out', 'zoom-in', 'clique', 'cartao', 'conquista'];
+  const pastaSons = () => path.join(app.getPath('userData'), 'sons.txt');
+  const lerSons = (pasta) => {
+    const sons = {};
+    for (const f of fs.readdirSync(pasta)) {
+      const m = f.toLowerCase().match(/^(.*)\.(wav|mp3|ogg|m4a|opus|flac|aac)$/);
+      if (m && NOMES.includes(m[1])) sons[m[1]] = fs.readFileSync(path.join(pasta, f));
+    }
+    return { pasta, sons };
+  };
+  ipcMain.handle('hd:sons', () => { try { return lerSons(fs.readFileSync(pastaSons(), 'utf8')); } catch { return null; } });
+  ipcMain.handle('hd:sonsEscolher', async () => {
+    const r = await dialog.showOpenDialog(janela(), { title: 'Escolher a pasta dos sons', properties: ['openDirectory'] });
+    if (r.canceled) return null;
+    fs.writeFileSync(pastaSons(), r.filePaths[0]);
+    return lerSons(r.filePaths[0]);
+  });
+
   let ocupado = false;
   async function estudio(fazer) {
     if (ocupado) throw new Error('Já existe uma gravação em andamento.');
