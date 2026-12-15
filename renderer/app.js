@@ -2015,7 +2015,9 @@ function histSeek(t, jumped) {
   const d = new Date(HIST.t * 1000);
   $('hsDay').textContent = 'DIA ' + day;
   $('hsDate').textContent = histFmt.format(d).replace(/ de /g, ' ').replace('.', '').toUpperCase() + ' · ' + histTime.format(d);
-  const mt = moTitles(mo);
+  // depois do arquivo da comunidade, a ordem vem do mapa ao vivo (hoje) ou da amostra, nunca da última que o arquivo guardou
+  const ordens = hoje ? S.assign : idx >= D.nC ? D.rec[idx - D.nC]?.o : null;
+  const mt = ordens ? ordens.map((x) => x.setting?.overrideTitle).filter(Boolean) : moTitles(mo);
   $('hsMo').innerHTML = mt.length ? ic('target') + `<span>${esc(mt.slice(0, 2).join(' · '))}${mt.length > 2 ? ` +${mt.length - 2}` : ''}</span>` : '';
   $('hRange').value = HIST.t;
   if (HIST.dirty && (performance.now() - histUiAt > 300 || !HIST.playing)) {

@@ -31,7 +31,7 @@ async function getRec(desde) {
         t = a.t;
         if (Math.floor(a.t / passo) === ultimo) continue; // o pedido seguinte recomeça no meio do mesmo intervalo
         ultimo = Math.floor(a.t / passo);
-        try { const d = JSON.parse(zlib.gunzipSync(Buffer.from(a.dados, 'base64'))).status; out.push({ t: a.t, s: Object.fromEntries(CAMPOS_REC.map((k) => [k, d[k]])) }); } catch {}
+        try { const j = JSON.parse(zlib.gunzipSync(Buffer.from(a.dados, 'base64'))), d = j.status; out.push({ t: a.t, s: Object.fromEntries(CAMPOS_REC.map((k) => [k, d[k]])), o: j.ordens || [] }); } catch {}
       }
       if (amostras.length < 500) break;
     }
