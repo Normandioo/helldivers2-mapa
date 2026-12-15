@@ -149,7 +149,7 @@ async function loadAssign() {
   const a = await get(`v2/Assignment/War/${S.warId}`);
   const before = new Set(S.assign.map((x) => x.id32));
   S.assign = a || [];
-  if (!S.firstLoad) for (const x of S.assign) if (!before.has(x.id32)) toast('Nova Ordem Principal', x.setting?.overrideTitle || '', null, '#ffe200');
+  if (!S.firstLoad && !HIST.on) for (const x of S.assign) if (!before.has(x.id32)) toast('Nova Ordem Principal', x.setting?.overrideTitle || '', null, '#ffe200');
   computeMO();
   renderMO();
 }
@@ -157,7 +157,7 @@ async function loadNews() {
   const n = await get(`NewsFeed/${S.warId}`);
   const known = new Set(S.news.map((x) => x.id));
   S.news = (n || []).sort((a, b) => b.published - a.published);
-  if (!S.firstLoad) for (const x of S.news) if (!known.has(x.id)) toast('Novo despacho', (x.message || '').split('\n')[0].slice(0, 120), null, '#ffe200');
+  if (!S.firstLoad && !HIST.on) for (const x of S.news) if (!known.has(x.id)) toast('Novo despacho', (x.message || '').split('\n')[0].slice(0, 120), null, '#ffe200');
   renderNews();
   renderTicker();
 }
@@ -177,6 +177,7 @@ function every(fn, ms) {
 }
 
 function setLive(ok, msg) {
+  if (HIST.on) { $('banner').hidden = true; return; } // as buscas ao vivo continuam, mas a tela é a do histórico
   const el = $('live');
   if (ok) {
     el.className = 'live'; $('liveText').textContent = 'Ao vivo'; $('banner').hidden = true;
@@ -284,7 +285,7 @@ function build(prev) {
     planets.set(pi.index, p);
 
     // Notificações de mudanças
-    if (prev) {
+    if (prev && !HIST.on) {
       const was = prevOwner.get(pi.index);
       if (was != null && was !== ps.owner) {
         if (!HIST.on) planetFx(pi.index, ps.owner === 1 ? 'won' : 'lost', ps.owner === 1 ? was : ps.owner);
@@ -365,6 +366,7 @@ function decodeTask(t, prog) {
   }
 }
 function computeMO() {
+  if (HIST.on) return; // o mapa antigo não leva os alvos de hoje
   S.moPlanets = new Set();
   for (const a of S.assign) for (const t of a.setting?.tasks || []) {
     const d = decodeTask(t, 0);
@@ -726,8 +728,12 @@ function buildSectors() {
   SEC.info = S.info; SEC.key = key;
   const ps = [...S.planets.values()];
   if (SEC.geo) {
+    // arquivo de terceiros: se vier estranho, esquece a cópia salva e calcula os setores pelos planetas
+    try { SEC.paths = geoPaths(SEC.geo); }
+    catch (e) { console.error('setores', e); SEC.geo = null; SEC.key = S.info; localStorage.removeItem(GEO_KEY); }
+  }
+  if (SEC.geo) {
     // Setores reais do mapa: cada planeta pertence ao setor pelo nome.
-    SEC.paths = geoPaths(SEC.geo);
     const sectorOf = new Map();
     for (const p of ps) {
       let s = p.meta?.[1];
@@ -2614,7 +2620,7 @@ function rotForm() {
 }
 ed.addEventListener('input', (e) => {
   const el = e.target;
-  if (el.dataset.dur) { if (+el.value > 0) { ROT.cenas[+el.dataset.dur].dur = +el.value; rotSave(); } return; }
+  if (el.dataset.dur) { if (+el.value > 0) { const c = ROT.cenas[+el.dataset.dur]; c.dur = +el.value; delete c.auto; rotSave(); } return; }
   if (el.type === 'checkbox' && el.dataset.mov) { ROT.movs[+el.dataset.mov].etiqueta = el.checked; rotSave(); return; }
   if (el.dataset.mov) { if (el.value !== '' && +el.value >= 0) { ROT.movs[+el.dataset.mov][el.dataset.campo] = +el.value; rotSave(); } return; }
   if (el.dataset.seta) { if (el.value !== '' && +el.value >= 0) { ROT.setas[+el.dataset.seta][el.dataset.campo] = +el.value; rotSave(); } return; }
@@ -2709,7 +2715,7 @@ function fimRitmo() {
 function bateRitmo() {
   const agora = performance.now(), n = ROT.atual;
   if (!ROT.cenas[n]) return fimRitmo();
-  ROT.cenas[n].dur = Math.max(1, Math.round((agora - ritmo) / 100) / 10);
+  ROT.cenas[n].dur = Math.max(1, Math.round((agora - ritmo) / 100) / 10); delete ROT.cenas[n].auto;
   ritmo = agora; rotSave();
   if (n < ROT.cenas.length - 1) irCena(n + 1); else fimRitmo();
 }
@@ -2725,7 +2731,7 @@ async function roteiroDoDia() {
   const todos = [...S.planets.values()];
   if (!todos.length) return;
   const titulo = 'Relatório de guerra'; // o dia já está no cabeçalho
-  const cena = (o) => ({ titulo, fase: '', estado: 'andamento', tipo: '', texto: '', painel: false, planeta: null, movs: [], dur: 5, t: null, cam: [0, 0, 1], marcas: [], ...o });
+  const cena = (o) => ({ auto: true, titulo, fase: '', estado: 'andamento', tipo: '', texto: '', painel: false, planeta: null, movs: [], dur: 5, t: null, cam: [0, 0, 1], marcas: [], ...o });
   const noPlaneta = (p, o) => cena({ cam: [p.x, p.y, 5], marcas: [p.i], ...o });
   const batalhas = todos.filter((p) => p.campaign && !p.void).sort((a, b) => b.players - a.players);
   const total = todos.reduce((a, p) => a + p.players, 0);
@@ -2746,13 +2752,16 @@ async function roteiroDoDia() {
   }
   const dss = S.planets.get(S.status?.spaceStations?.[0]?.planetIndex);
   if (dss) cenas.push(noPlaneta(dss, { tipo: 'dss' }));
-  if (ROT.cenas.length && !ROT.reserva) ROT.reserva = ROT.cenas; // guarda só as suas, não um roteiro gerado antes
+  // as suas cenas (e as geradas que você mexeu) vão se somando na reserva: nunca são jogadas fora
+  const reserva = ROT.reserva || [], ja = new Set(reserva.map((c) => JSON.stringify(c)));
+  const suas = [...reserva, ...ROT.cenas.filter((c) => !c.auto && !ja.has(JSON.stringify(c)))];
+  ROT.reserva = suas.length ? suas : null;
   ROT.cenas = cenas; rotSave(); tocar(false); irCena(0);
 }
 
 function estudioAcao(a) {
   if (a === 'dia') roteiroDoDia();
-  else if (a === 'desfazer') { [ROT.cenas, ROT.reserva] = [ROT.reserva, null]; ROT.atual = -1; rotSave(); rotForm(); }
+  else if (a === 'desfazer') { [ROT.cenas, ROT.reserva] = [ROT.reserva, ROT.cenas.some((c) => !c.auto) ? ROT.cenas : null]; ROT.atual = -1; rotSave(); rotForm(); }
   else if (a === 'narEscolher') window.hd.narracaoEscolher().then((r) => r && narCarrega(r)).catch(() => toast('Narração', 'Não consegui abrir esse áudio.'));
   else if (a === 'sonsEscolher') window.hd.sonsEscolher().then(sonsCarrega).catch(() => toast('Sons', 'Não consegui ler essa pasta.'));
   else if (a === 'narTirar') window.hd.narracaoTirar().then(() => narCarrega(null));

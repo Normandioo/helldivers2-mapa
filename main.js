@@ -51,7 +51,8 @@ function setupUpdates() {
   const send = (state, extra = {}) => win && !win.isDestroyed() && win.webContents.send('hd:update', { state, ...extra });
   autoUpdater.autoDownload = true;
   autoUpdater.autoInstallOnAppQuit = true;
-  autoUpdater.on('update-available', (i) => send('baixando', { version: i.version }));
+  let pronta = null; // versão já baixada, esperando reiniciar
+  autoUpdater.on('update-available', (i) => { pronta = null; send('baixando', { version: i.version }); });
   autoUpdater.on('download-progress', (p) => send('baixando', { percent: Math.round(p.percent) }));
   autoUpdater.on('update-downloaded', (i) => send('pronta', { version: i.version }));
   autoUpdater.on('update-not-available', () => send('atual'));
@@ -67,17 +68,26 @@ function setupUpdates() {
     autoUpdater.checkForUpdates().catch(() => {});
   };
   autoUpdater.on('download-progress', () => { busy = true; });
-  autoUpdater.on('update-downloaded', () => { busy = true; });
+  autoUpdater.on('update-downloaded', (i) => { busy = true; pronta = i.version; });
   autoUpdater.on('error', () => { busy = false; });
-  ipcMain.handle('hd:check', () => (busy ? send('baixando') : check(true)));
+  ipcMain.handle('hd:check', () => (pronta ? send('pronta', { version: pronta }) : busy ? send('baixando') : check(true)));
   if (win.webContents.isLoading()) win.webContents.once('did-finish-load', () => check(true)); else check(true);
   win.on('focus', () => check(false));
   setInterval(() => check(true), 10 * 60 * 1000);
 }
 
-app.whenReady().then(() => {
-  createWindow();
-  setupUpdates();
-  app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
-});
+// Uma cópia só: uma segunda não enxerga os dados salvos e o que se faz nela se perde.
+if (!app.requestSingleInstanceLock()) app.quit();
+else {
+  app.on('second-instance', () => {
+    if (!win || win.isDestroyed()) return createWindow();
+    if (win.isMinimized()) win.restore();
+    win.focus();
+  });
+  app.whenReady().then(() => {
+    createWindow();
+    setupUpdates();
+    app.on('activate', () => BrowserWindow.getAllWindows().length === 0 && createWindow());
+  });
+}
 app.on('window-all-closed', () => process.platform !== 'darwin' && app.quit());
