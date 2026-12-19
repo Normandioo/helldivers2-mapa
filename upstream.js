@@ -38,6 +38,7 @@ Object.assign(SUBICONS, {
   Botnet: WIKI_URL + 'Botnet_Squadron_Automaton_Faction_Icon.png',
   Caustic_Strain: WIKI_URL + 'Caustic_Strain_Icon.svg',
   Noxious_Strain: WIKI_URL + 'Noxious_Strain_Icon.svg',
+  Dragonroaches: WIKI_URL + 'Dragonroach_Icon.svg',
   Hive_Lords: WIKI_URL + 'Hive_Lord_Icon.svg',
   Invasion_Fleet: WIKI_URL + 'Invasion_Fleet_Enemy_Icon.svg',
   Helldiver: WIKI_URL + 'Helldiver_Icon.svg', // caveira do selo dos saltos em massa

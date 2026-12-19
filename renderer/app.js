@@ -36,6 +36,7 @@ for (const [ids, f, name, desc, key] of [
   [[1303, 1310], 2, 'Cepa Ruptura', 'Terminídeos que atacam por baixo da terra.', 'Rupture_Strain'],
   [[1430, 1431], 2, 'Cepa Cáustica', 'Terminídeos que expelem fluido corrosivo.', 'Caustic_Strain'],
   [[1433, 1434], 2, 'Cepa Nociva', 'Terminídeos com toxinas que incapacitam.', 'Noxious_Strain'],
+  [[1306, 1309], 2, 'Dracobaratas', 'Terminídeos voadores que cospem bile do céu.', 'Dragonroaches'],
   [[1307, 1308], 2, 'Senhores da Colmeia', 'Senhores da Colmeia foram detectados aqui.', 'Hive_Lords'],
   [[1377, 1378], 4, 'Massas Irracionais', 'Multidões de civis convertidos em Sem-Voto.', 'Mindless_Masses'],
   [[1402, 1403], 4, 'Ladrões de Voto', 'Nova leva de servos sem voto, com táticas violentas.', 'Vote_Snatchers'],
@@ -956,22 +957,74 @@ function keyPlanets(ps) {
 const BADGES = []; // selos arrastáveis desenhados neste quadro
 // Com o mapa afastado, selos, nomes e destróieres encolhem junto; do zoom 1,5 para cima ficam no tamanho cheio.
 const encolhe = () => Math.max(0.65, Math.min(1, view.z / 1.5));
+// No vídeo, subfacção, DSS e SEAF andam até o planeta novo quando o mapa muda de data, em vez de pular.
+const VOOS = [], VISTOS = new Map(); let presenca = null; // VISTOS: lugar (ângulo) de cada selo em volta do planeta no quadro anterior
+const VOO = { espera: 900, leva: 1800, longe: 0.25 }; // espera a câmera chegar; mais longe que isso só aparece
+const rumo = (v, t) => { const k = Math.max(0, Math.min(1, (t - v.t0) / VOO.leva)); return k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2; };
+function voosDosSelos(t) {
+  if (!vert() || relogio == null) { presenca = null; VOOS.length = 0; return; }
+  for (let n = VOOS.length - 1; n >= 0; n--) if (t > VOOS[n].t0 + VOO.leva) VOOS.splice(n, 1);
+  const agora = new Map();
+  for (const p of S.planets.values()) for (const v of [...p.subs, ...alliesOf(p)]) (agora.get(v.key) || agora.set(v.key, new Set()).get(v.key)).add(p.i);
+  if (presenca) for (const [k, onde] of agora) {
+    const antes = presenca.get(k) || new Set(), saidos = [...antes].filter((i) => !onde.has(i));
+    for (const i of onde) {
+      if (antes.has(i) || !antes.size) continue; // sem registro anterior não há de onde vir (há datas sem efeitos)
+      const q = S.planets.get(i), d = (j) => { const o = S.planets.get(j); return o ? Math.hypot(o.x - q.x, o.y - q.y) : Infinity; };
+      // só anda o selo que saiu de um planeta: copiar de quem continua com ele criava um fantasma
+      const de = saidos.sort((a, b) => d(a) - d(b)).shift();
+      // a DSS é uma só: se ainda está a caminho, muda de rumo de onde está em vez de ganhar uma cópia
+      const n = VOOS.findIndex((v) => v.k === k && (k === 'DSS' || v.para === i)), velho = VOOS.splice(n < 0 ? VOOS.length : n, 1)[0];
+      let o = de !== undefined && (k === 'DSS' || (d(de) <= VOO.longe && VISTOS.has(de + k))) ? S.planets.get(de) : null, t0 = t + VOO.espera, ini = VISTOS.get(de + k);
+      if (velho && k === 'DSS') {
+        const a = velho.de || S.planets.get(velho.para), b = S.planets.get(velho.para), m = rumo(velho, t);
+        o = { x: a.x + (b.x - a.x) * m, y: a.y + (b.y - a.y) * m }; t0 = Math.max(t, velho.t0); ini = m < 0.5 ? velho.ini : velho.fim;
+      }
+      VOOS.push({ k, de: o && { x: o.x, y: o.y }, ini, para: i, t0 });
+    }
+  }
+  for (let n = VOOS.length - 1; n >= 0; n--) if (!agora.get(VOOS[n].k)?.has(VOOS[n].para)) VOOS.splice(n, 1); // o destino já perdeu o selo
+  presenca = agora;
+}
+function drawVoos(pr, t) {
+  const e = encolhe(), Rs = Math.max(10, Math.min(21, pr * 1.2)) * e, dist = pr * 1.2 + Rs + 5 * e;
+  for (const v of VOOS) {
+    const p = S.planets.get(v.para); if (!p || !v.ve) continue; // o destino não mostra esse selo: nada voa até lá
+    const o = v.de || p, m = rumo(v, t);
+    // sai do lugar onde estava e vai para o lugar que vai ocupar: cada selo tem a própria rota, sem empilhar
+    const poe = (q, a) => { const [x, y] = toScreen(q.x, q.y); return [x + Math.cos(a) * dist, y + Math.sin(a) * dist]; };
+    const [x1, y1] = poe(o, v.de ? v.ini ?? v.fim : v.fim), [x2, y2] = poe(p, v.fim);
+    const R = v.de ? Rs : Rs * m; // sem origem por perto, cresce no lugar
+    if (R < 4) continue; // selo minúsculo daria raio negativo no anel
+    const [cor, img, anim] = selo(v.k);
+    drawSeal(x1 + (x2 - x1) * m, y1 + (y2 - y1) * m, R, cor, img, undefined, anim || null, t);
+  }
+}
 function drawBadges(ps, pr, key, t) {
   const e = encolhe(), R = Math.max(11, Math.min(22, pr * 1.25)) * e, near = view.z > 1.4, Rs = Math.max(10, Math.min(21, pr * 1.2)) * e;
   const acts = dssActions().filter((a) => a.on);
   const dss = []; // área do selo da DSS, para nenhum nome passar por cima
   BADGES.length = 0;
+  VISTOS.clear();
+  for (const v of VOOS) v.ve = false; // só desenha o voo cujo destino tem lugar para o selo
   for (const p of ps) {
     const jump = JUMP.list.find((g) => g.to === p.i) || JUMP.fixos.find((g) => g.to === p.i), seen = key(p) || near;
+    const tag = PFX.some((e) => e.i === p.i); // a plaquinha ocupa o lugar do hexágono e dos selos do inimigo
     const saiu = (k) => vert() && ROT.movs.some((m) => m.origem === p.i && m.k === k);
     const left = alliesOf(p).filter((a) => (a === DSS || (seen && !p.void)) && !saiu(a.key)).map((a) => [a.color, subTinted(a.key, '#ffffff'), 1, a.key]);
     if (jump && !saiu('Helldiver')) left.push(['#ffe800', subTinted('Helldiver', '#ffe800'), jumpShow(jump, t), 'Helldiver']);
+    const subs = p.subs.filter((sf) => !saiu(sf.key));
+    const nb = !p.void && !tag && (key(p) || (near && p.campaign)) ? Math.min(3, subs.length) : 0;
+    const r = pr * 1.2, dist = r + Rs + 5 * e, step = 2 * Math.asin(Math.min(1, Rs * 1.06 / dist)); // lado a lado em volta do planeta, sem cobrir o arco de libertação
+    const lugarE = (k) => (k - (nb - 1) / 2) * step, lugarA = (k) => Math.PI - (k - (left.length - 1) / 2) * step;
+    const voando = new Set();
+    const guarda = (k, a) => { VISTOS.set(p.i + k, a); for (const v of VOOS) if (v.para === p.i && v.k === k) { v.ve = true; v.fim = a; voando.add(k); } };
+    subs.slice(0, nb).forEach((sf, k) => guarda(sf.key, lugarE(k)));
+    left.forEach((l, k) => guarda(l[3], lugarA(k)));
     if (!left.length && ((!p.campaign && !p.subs.length) || p.void)) continue;
     const [x, y] = toScreen(p.x, p.y);
     if (x < -60 || y < -60 || x > W + 60 || y > H + 60) continue;
-    const r = pr * 1.2;
     ctx.save(); ctx.shadowColor = 'rgba(0,0,0,.8)'; ctx.shadowBlur = 6;
-    const tag = PFX.some((e) => e.i === p.i); // a plaquinha ocupa o lugar do hexágono e dos selos do inimigo
     if (p.campaign && !p.void && !tag && key(p) && (near || S.moPlanets.has(p.i) || p.event)) {
       const mo = S.moPlanets.has(p.i);
       const hx = x, hy = y - r - R - 7 * e;
@@ -981,17 +1034,16 @@ function drawBadges(ps, pr, key, t) {
       const im = icImg(p.event || p.kind === 'defesa' ? 'shield' : 'target', '#14161a');
       if (im) ctx.drawImage(im, hx - R * 0.7, hy - R * 0.7, R * 1.4, R * 1.4);
     }
-    const subs = p.subs.filter((sf) => !saiu(sf.key));
-    const nb = !p.void && !tag && (key(p) || (near && p.campaign)) ? Math.min(3, subs.length) : 0;
-    const dist = r + Rs + 5 * e, step = 2 * Math.asin(Math.min(1, Rs * 1.06 / dist)); // lado a lado em volta do planeta, sem cobrir o arco de libertação
     for (let k = 0; k < nb; k++) {
-      const sf = subs[k], a = (k - (nb - 1) / 2) * step;
+      const sf = subs[k], a = lugarE(k);
+      if (voando.has(sf.key)) continue;
       BADGES.push({ x: x + Math.cos(a) * dist, y: y + Math.sin(a) * dist, r: Rs, i: p.i, k: sf.key });
       ctx.shadowBlur = 5;
       drawSeal(x + Math.cos(a) * dist, y + Math.sin(a) * dist, Rs, FACTIONS[sf.f].color, subTinted(sf.key, '#ffffff') || subTinted('fac' + sf.f, '#ffffff', FAC_IMG[sf.f]), undefined, sf.key, t);
     }
     left.forEach(([color, img, alpha, chave], k) => {
-      const a = Math.PI - (k - (left.length - 1) / 2) * step, sx = x + Math.cos(a) * dist, sy = y + Math.sin(a) * dist;
+      if (voando.has(chave)) return;
+      const a = lugarA(k), sx = x + Math.cos(a) * dist, sy = y + Math.sin(a) * dist;
       if (chave) BADGES.push({ x: sx, y: sy, r: Rs, i: p.i, k: chave });
       if (color === DSS.color) dss.push([sx - Rs, sy - Rs, sx + Rs, sy + Rs]);
       ctx.globalAlpha = alpha; ctx.shadowBlur = 5; drawSeal(sx, sy, Rs, color, img);
@@ -1248,6 +1300,9 @@ function fx(name, fn) {
   try { fn(); } catch (e) { FXOFF[name] = (FXOFF[name] || 0) + 1; console.error('efeito ' + name, e); }
   ctx.restore();
 }
+const TERRA = new Image();
+TERRA.crossOrigin = 'anonymous';
+TERRA.src = 'https://helldivers.wiki.gg/images/Super_Earth_Planet_Icon.png';
 function draw(t) {
   requestAnimationFrame(draw);
   if (pausado) return; // gravando: a janela escondida precisa da máquina só para ela
@@ -1352,12 +1407,12 @@ function drawFrame(t) {
   // Superterra no centro
   {
     const [x, y] = toScreen(0, 0), r = Math.max(14, sc * 0.05);
+    const arte = TERRA.complete && TERRA.naturalWidth;
     const g = ctx.createRadialGradient(x - r * 0.35, y - r * 0.35, r * 0.1, x, y, r);
     g.addColorStop(0, '#d9f1ff'); g.addColorStop(0.35, '#3d8fd0'); g.addColorStop(0.75, '#1f5f99'); g.addColorStop(1, '#0b2440');
     ctx.fillStyle = 'rgba(79,179,255,.15)'; ctx.beginPath(); ctx.arc(x, y, r * 1.35, 0, 7); ctx.fill();
-    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
-    ctx.fillStyle = 'rgba(70,170,110,.55)';
-    for (const [dx, dy, rr] of [[-0.3, -0.1, 0.32], [0.25, 0.2, 0.28], [0.1, -0.45, 0.2], [-0.15, 0.45, 0.18]]) { ctx.beginPath(); ctx.arc(x + dx * r, y + dy * r, rr * r, 0, 7); ctx.fill(); }
+    if (arte) { ctx.imageSmoothingQuality = 'high'; ctx.drawImage(TERRA, x - r, y - r, r * 2, r * 2); }
+    else { ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); } // até a arte chegar, ou sem internet
   }
 
   // Planetas
@@ -1433,6 +1488,7 @@ function drawFrame(t) {
   fx('gloom', () => drawGloom(ps, sc, t));
   const key = keyPlanets(ps);
   fx('alvos', () => drawMarks(t, pr));
+  fx('voos', () => voosDosSelos(t));
   const boxes = drawBadges(ps, pr, key, t);
   fx('planetas', () => drawPlanetFx(t, pr, boxes));
 
@@ -1458,10 +1514,11 @@ function drawFrame(t) {
       ctx.strokeText(sub, x, ly + baixo); ctx.fillStyle = faction(p.enemy).color; ctx.fillText(sub, x, ly + baixo);
     }
   }
+  fx('voos', () => drawVoos(pr, t));
   fx('setas', () => drawSetas(t));
   fx('movimentos', () => { frotasDosMovs(t); drawMovs(t); });
-  fx('drama', () => drawDrama(t));
   fx('saltos', () => drawJumps(t, pr));
+  fx('drama', () => drawDrama(t));
   fx('selos', () => { for (const c of document.querySelectorAll('.seal canvas')) { const g = c.getContext('2d'); g.clearRect(0, 0, 96, 96); sealAnim(g, c.dataset.anim, 48, 48, 48, t); } });
 }
 
@@ -1645,10 +1702,10 @@ function detectJumps(before, after) {
   for (const { p, gain } of up) {
     const same = JUMP.list.find((g) => g.to === p.i && now < g.end);
     if (same) { same.end = Math.max(same.end, Math.min(now + same.hold, same.t0 + 9000)); started = true; continue; }
-    if (!free || JUMP.list.length >= JT.max) continue;
+    if (!free || JUMP.list.filter((g) => !g.fica).length >= JT.max) continue;
     const hold = !HIST.on || HIST.speed < 86400 ? 4000 : HIST.speed === 86400 ? 2500 : 1500;
-    const ships = jumpSpots(JT.n);
-    JUMP.list.push({ to: p.i, ships, t0: now, hold, end: now + JT.spread + hold });
+    const ships = jumpSpots(vert() ? 4 : JT.n);
+    JUMP.list.push({ to: p.i, ships, t0: now, hold, end: now + JT.spread + hold, fica: vert(), dono: p.owner, escala: vert() ? 0.65 : 1 });
     somChegada(ships, JT.spread);
     JUMP.last = now; started = true;
     const txt = `+${fmt.format(gain)} Helldivers para ${p.name.toUpperCase()}`;
@@ -1673,6 +1730,12 @@ function frotasFixas() {
 setInterval(frotasFixas, 1000);
 const jumpShow = (g, t) => Math.max(0, Math.min(1, (t - g.t0) / 300, (g.end + JT.leave + JT.warp - t) / 300));
 function drawJumps(t, pr) {
+  // no vídeo a frota chega uma vez e só vai embora quando o planeta é libertado ou cai
+  for (const g of JUMP.list) if (g.fica) {
+    const p = S.planets.get(g.to);
+    if (vert() && p?.campaign && p.owner === g.dono) g.end = Infinity;
+    else { g.fica = false; g.end = Math.min(g.end, t); }
+  }
   const vivo = (g) => t < g.end + JT.leave + JT.warp;
   JUMP.list = JUMP.list.filter(vivo); JUMP.fixos = JUMP.fixos.filter(vivo); JUMP.movs = JUMP.movs.filter(vivo);
   // um salto de verdade no planeta toma o lugar da frota fixa, e Helldivers arrastados dali levam a frota junto
@@ -1869,7 +1932,7 @@ async function start() {
 /* ================= Histórico da guerra ================= */
 const DAY1 = 1707382800; // 08/02/2024 09:00 (UTC), dia 1 da guerra
 const SUB_EN = { 'THE JET BRIGADE': 1203, 'JET BRIGADE': 1203, 'THE INCINERATION CORPS': 1249, 'CYBORGS': 1361, 'BOTNET SQUADRON': 1436,
-  'PREDATOR STRAIN': 1245, 'SPORE BURST STRAIN': 1386, 'RUPTURE STRAIN': 1310, 'CAUSTIC STRAIN': 1431, 'NOXIOUS STRAIN': 1433, 'HIVE LORDS': 1308,
+  'PREDATOR STRAIN': 1245, 'SPORE BURST STRAIN': 1386, 'RUPTURE STRAIN': 1310, 'CAUSTIC STRAIN': 1431, 'NOXIOUS STRAIN': 1433, 'HIVE LORDS': 1308, 'DRAGONROACHES': 1309,
   'MINDLESS MASSES': 1378, 'VOTE SNATCHERS': 1403, 'APPROPRIATORS': 1379, 'INVASION FLEET': 1414 };
 // O jogo deixa o efeito no planeta depois que ele é libertado: a subfacção só vale se a facção dela está lá (dona ou atacando).
 const presentes = (lista, dono, inimigo) => lista.filter((sf) => sf.f === dono || sf.f === inimigo);
@@ -2348,7 +2411,7 @@ function plaquinha(x, y, texto, cor, k) { // do mesmo jeito da plaquinha de LIBE
 function drawDrama(t) {
   const p = vert() && ROT.efeito && S.planets.get(ROT.alvo);
   if (p) {
-    if (drama.rel !== relogio) { if (drama.frota) drama.frota.end = Math.min(drama.frota.end, t); drama = { rel: relogio }; }
+    if (drama.rel !== relogio) { if (drama.frota && !drama.frota.fica) drama.frota.end = Math.min(drama.frota.end, t); drama = { rel: relogio }; }
     const seg = segundos(t), vivo = relogio != null, [x, y] = toScreen(p.x, p.y);
     ctx.save();
     if (ROT.efeito === 'ataque') {
@@ -2371,15 +2434,18 @@ function drawDrama(t) {
       if (vivo && seg >= bate && !drama.som) { drama.som = true; toca('cartao'); }
     } else {
       if (vivo && seg >= 1.2 && !drama.frota) { // o mesmo salto dos destróieres do mapa
-        drama.frota = { at: [p.x, p.y], ships: jumpSpots(JT.n), t0: t, spread: 700, end: Infinity };
-        JUMP.movs.push(drama.frota);
-        somChegada(drama.frota.ships, 700);
+        drama.frota = JUMP.list.find((g) => g.to === p.i && t < g.end); // já está lá: não salta de novo
+        if (!drama.frota) {
+          drama.frota = { to: p.i, ships: jumpSpots(4), t0: t, spread: 700, hold: 4000, end: Infinity, fica: !!p.campaign, dono: p.owner, escala: 0.65 };
+          JUMP.list.push(drama.frota);
+          somChegada(drama.frota.ships, 700);
+        }
       }
       const n = Math.round(p.players * (1 - (1 - entre(seg, 1.4, 3.6)) ** 2));
       plaquinha(x, y - 34, `${fmt.format(n)} HELLDIVERS`, '#ffe900', entre(seg, 1.4, 1.65));
     }
     ctx.restore();
-  } else if (drama.frota) { drama.frota.end = Math.min(drama.frota.end, t); drama = { rel: null }; }
+  } else if (drama.frota) { if (!drama.frota.fica) drama.frota.end = Math.min(drama.frota.end, t); drama = { rel: null }; }
 }
 function drawMovs(t) {
   if (!vert()) return;
