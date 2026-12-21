@@ -440,7 +440,9 @@ function renderHeader() {
   animateNumber($('totalPlayers'), total);
   const byF = { 1: 0, 2: 0, 3: 0, 4: 0 }, plF = { 1: 0, 2: 0, 3: 0, 4: 0 };
   for (const p of all) { byF[p.owner] = (byF[p.owner] || 0) + 1; const f = p.campaign ? p.enemy : 1; plF[f] = (plF[f] || 0) + p.players; }
-  $('factionBar').innerHTML = [1, 2, 3, 4].map((f) => `<div title="${FACTIONS[f].name}: ${byF[f]} planetas" style="width:${(byF[f] / all.length) * 100}%;background:${FACTIONS[f].color}"></div>`).join('');
+  const fb = $('factionBar');
+  if (fb.children.length !== 4) fb.innerHTML = '<div></div><div></div><div></div><div></div>';
+  [1, 2, 3, 4].forEach((f) => { const d = fb.children[f - 1]; d.title = `${FACTIONS[f].name}: ${byF[f]} planetas`; d.style.background = FACTIONS[f].color; d.style.width = (byF[f] / all.length) * 100 + '%'; });
   $('factionLegend').innerHTML = [1, 2, 3, 4].map((f) => `<span>${fic(f)}${FACTIONS[f].name}<b>${byF[f]} planetas</b></span>`).join('');
   const label = { 2: 'Contra Terminídeos', 3: 'Contra Autômatos', 4: 'Contra Iluminados' };
   $('factionRows').innerHTML = [2, 3, 4].map((f) => {
@@ -853,6 +855,13 @@ function planetTex(i) {
   }
   return e.ok ? e.im : null;
 }
+// Anel de libertação: o valor mostrado corre até o real em vez de pular quando o histórico muda de data
+const LIBV = new Map();
+function libVista(p) {
+  const a = LIBV.get(p.i);
+  const v = a == null || reduce || Math.abs(p.lib - a) < 0.0005 ? p.lib : a + (p.lib - a) * 0.12;
+  LIBV.set(p.i, v); return v;
+}
 // Planeta fraturado, como no mapa do jogo: um aglomerado de pedras cinza e poeira no lugar da esfera
 function drawFraturado(x, y, r, i) {
   for (let k = 0; k < 6; k++) {
@@ -987,12 +996,12 @@ function keyPlanets(ps) {
 const BADGES = []; // selos arrastáveis desenhados neste quadro
 // Com o mapa afastado, selos, nomes e destróieres encolhem junto; do zoom 1,5 para cima ficam no tamanho cheio.
 const encolhe = () => Math.max(0.65, Math.min(1, view.z / 1.5));
-// No vídeo, subfacção, DSS e SEAF andam até o planeta novo quando o mapa muda de data, em vez de pular.
+// No vídeo e no histórico, subfacção, DSS e SEAF andam até o planeta novo quando o mapa muda de data, em vez de pular.
 const VOOS = [], VISTOS = new Map(); let presenca = null; // VISTOS: lugar (ângulo) de cada selo em volta do planeta no quadro anterior
 const VOO = { espera: 900, leva: 1800, longe: 0.25 }; // espera a câmera chegar; mais longe que isso só aparece
 const rumo = (v, t) => { const k = Math.max(0, Math.min(1, (t - v.t0) / VOO.leva)); return k < 0.5 ? 4 * k ** 3 : 1 - (2 - 2 * k) ** 3 / 2; };
 function voosDosSelos(t) {
-  if (!vert() || relogio == null) { presenca = null; VOOS.length = 0; return; }
+  if (!HIST.on && (!vert() || relogio == null)) { presenca = null; VOOS.length = 0; return; }
   for (let n = VOOS.length - 1; n >= 0; n--) if (t > VOOS[n].t0 + VOO.leva) VOOS.splice(n, 1);
   const agora = new Map();
   for (const p of S.planets.values()) for (const v of [...p.subs, ...alliesOf(p)]) (agora.get(v.key) || agora.set(v.key, new Set()).get(v.key)).add(p.i);
@@ -1005,7 +1014,7 @@ function voosDosSelos(t) {
       const de = saidos.sort((a, b) => d(a) - d(b)).shift();
       // a DSS é uma só: se ainda está a caminho, muda de rumo de onde está em vez de ganhar uma cópia
       const n = VOOS.findIndex((v) => v.k === k && (k === 'DSS' || v.para === i)), velho = VOOS.splice(n < 0 ? VOOS.length : n, 1)[0];
-      let o = de !== undefined && (k === 'DSS' || (d(de) <= VOO.longe && VISTOS.has(de + k))) ? S.planets.get(de) : null, t0 = t + VOO.espera, ini = VISTOS.get(de + k);
+      let o = de !== undefined && (k === 'DSS' || (d(de) <= VOO.longe && VISTOS.has(de + k))) ? S.planets.get(de) : null, t0 = t + (relogio == null ? 0 : VOO.espera), ini = VISTOS.get(de + k); // sem cena em andamento a câmera não se move: parte já
       if (velho && k === 'DSS') {
         const a = velho.de || S.planets.get(velho.para), b = S.planets.get(velho.para), m = rumo(velho, t);
         o = { x: a.x + (b.x - a.x) * m, y: a.y + (b.y - a.y) * m }; t0 = Math.max(t, velho.t0); ini = m < 0.5 ? velho.ini : velho.fim;
@@ -1503,7 +1512,7 @@ function drawFrame(t) {
       ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(255,255,255,.15)';
       ctx.beginPath(); ctx.arc(x, y, rr, 0, 7); ctx.stroke();
       ctx.strokeStyle = p.kind === 'defesa' ? FACTIONS[1].color : '#ffffff';
-      ctx.beginPath(); ctx.arc(x, y, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * p.lib); ctx.stroke();
+      ctx.beginPath(); ctx.arc(x, y, rr, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * libVista(p)); ctx.stroke();
     }
     if (S.moPlanets.has(p.i)) {
       const rr = r + 14 * encolhe(), rot = reduce ? 0 : t / 1400;
