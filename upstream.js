@@ -7,7 +7,7 @@ const ALLOWED = [
   /^WarSeason\/current\/WarID$/,
   /^WarSeason\/\d+\/(Status|WarInfo)$/,
   /^v2\/Assignment\/War\/\d+$/,
-  /^NewsFeed\/\d+$/,
+  /^NewsFeed\/\d+(\?fromTimestamp=\d+)?$/,
   /^Stats\/war\/\d+\/summary$/,
   /^SpaceStation\/\d+\/\d+$/,
 ];

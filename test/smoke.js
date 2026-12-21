@@ -11,6 +11,15 @@ const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'hd-teste-'));
 app.setPath('userData', tmp); // não mexe nos dados do app instalado
 process.env.HD_TESTE = '1';
 process.env.HD_HIST_DIR = tmp;
+// histórico falso: A1-1-1 nunca sai da lista, A1-1-2 vale do dia 20 ao 22
+const D0 = 1707382800, dia = (n) => D0 + n * 86400;
+const ordem = (id, nome) => `${id}, ${id} ${nome}, Liberate`;
+const evento = (eind, d, mo, type, text) => ({ eind, timestamp: dia(d), mo, log: [{ type, faction: 1, planet: [], text }] });
+fs.writeFileSync(path.join(tmp, 'historydata.json'), JSON.stringify({ timestamps: [0, 20, 22, 30].map(dia), events: [
+  evento(0, 0, ordem('A1-1-1', 'ORDEM PRESA'), 'Major Order Start', 'A1-1-1 ORDEM PRESA is issued'),
+  evento(1, 20, ordem('A1-1-1', 'ORDEM PRESA') + ',' + ordem('A1-1-2', 'ORDEM CERTA'), 'Major Order Start', 'A1-1-2 ORDEM CERTA is issued'),
+  evento(2, 22, ordem('A1-1-1', 'ORDEM PRESA'), 'Major Order Won', 'A1-1-2 ORDEM CERTA is won')] }));
+fs.writeFileSync(path.join(tmp, 'gstates.json'), require('zlib').deflateSync(JSON.stringify({ gstate: {}, links: {} })));
 
 const falhar = (e) => { console.error('FALHOU:', e.message || e); app.exit(1); };
 process.on('uncaughtException', falhar);
@@ -19,7 +28,7 @@ setTimeout(() => falhar('o teste não terminou em 3 min'), 180000);
 const DADOS = {
   'WarSeason/current/WarID': { id: 801 },
   'WarSeason/801/WarInfo': { planetInfos: [0, 1].map((i) => ({ index: i, sector: i, maxHealth: 1e6, position: { x: i * 0.2, y: 0 }, waypoints: [] })), planetRegions: [] },
-  'WarSeason/801/Status': { time: 1000, planetStatus: [0, 1].map((i) => ({ index: i, owner: i + 1, health: 5e5, players: i * 4321, regenPerSecond: 1 })), campaigns: [{ id: 1, planetIndex: 1, race: 2 }], planetEvents: [] },
+  'WarSeason/801/Status': { time: 9.1e6, planetStatus: [0, 1].map((i) => ({ index: i, owner: i + 1, health: 5e5, players: i * 4321, regenPerSecond: 1 })), campaigns: [{ id: 1, planetIndex: 1, race: 2 }], planetEvents: [] },
 };
 
 // tudo que o processo principal carrega precisa ir no instalador
@@ -28,9 +37,15 @@ for (const f of ['main.js', 'preload.js', ...['main', 'estudio', 'upstream'].fla
   assert(build.files.includes(f), `${f} não está em build.files`);
 }
 
-const servidor = http.createServer((q, r) => r.end(JSON.stringify(DADOS[q.url.slice(1)] || null)));
+// como a API de verdade: 10 despachos por pedido, dos mais antigos para os mais novos
+const DESPACHOS = Array.from({ length: 25 }, (_, i) => ({ id: i, published: 9e6 + i * 3600, message: 'despacho ' + i }));
+const servidor = http.createServer((q, r) => {
+  const u = new URL(q.url, 'http://x'), de = Number(u.searchParams.get('fromTimestamp')) || 0;
+  r.end(JSON.stringify(u.pathname === '/NewsFeed/801' ? DESPACHOS.filter((x) => x.published > de).slice(0, 10) : DADOS[u.pathname.slice(1)] || null));
+});
 servidor.listen(0, '127.0.0.1', () => {
   process.env.HD_UPSTREAM = `http://127.0.0.1:${servidor.address().port}/`;
+  process.env.HD_REC = process.env.HD_UPSTREAM + 'sem-gravador';
   let principal;
   app.on('browser-window-created', (_e, win) => {
     const wc = win.webContents;
@@ -43,6 +58,15 @@ servidor.listen(0, '127.0.0.1', () => {
       while (v[0] !== 'Ao vivo' || v[1].replace(/\D/g, '') !== '4321') { await new Promise((ok) => setTimeout(ok, 250)); v = await ler(); }
       assert(!win.isVisible(), 'a janela apareceu');
       console.log('OK: o mapa carregou');
+      while (!(await wc.executeJavaScript('news.textContent')).includes('despacho')) await new Promise((ok) => setTimeout(ok, 100));
+      assert(/despacho 24(?!\d)/.test(await wc.executeJavaScript('news.firstElementChild.textContent')), 'o despacho mais novo não apareceu');
+      console.log('OK: os despachos são os mais novos');
+      const ordemNo = (n) => wc.executeJavaScript(`hRange.value = ${dia(n)}; hRange.dispatchEvent(new Event('input')); hsMo.textContent`);
+      await wc.executeJavaScript('histOpen.click()');
+      while (!/^DIA/.test(await wc.executeJavaScript('hsDay.textContent'))) await new Promise((ok) => setTimeout(ok, 100));
+      assert.deepStrictEqual([await ordemNo(5), await ordemNo(21), await ordemNo(25)], ['ORDEM PRESA', 'ORDEM CERTA', '']);
+      await wc.executeJavaScript('hExit.click()');
+      console.log('OK: a ordem do histórico é a do dia');
       // shortcut: só fora do CI, onde o codificador H.264 não foi testado; ligar lá depois de conferir
       if (!process.env.CI) {
         const video = path.join(tmp, 'teste.mp4');

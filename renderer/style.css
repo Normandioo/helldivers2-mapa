@@ -360,7 +360,8 @@ h1 { color: #0b0b0b; font-size: 27px; }
 
 /* ===== Vídeo em pé (9:16) ===== */
 #vHead, #vFoot { display: none; }
-body.vert #app { width: min(100vw, calc(100vh * 9 / 16)); margin: 0 auto; container-type: size; }
+/* altura fixa: a janela de gravação tem 540 px e cairia no height: auto do celular, que zera as unidades cqh */
+body.vert #app { width: min(100vw, calc(100vh * 9 / 16)); height: 100vh; min-height: 0; margin: 0 auto; container-type: size; }
 body.vert #mapWrap { position: absolute; inset: 0; height: auto; }
 body.vert #histStamp, body.vert #histFeed { display: none; }
 body.vert #vHead { display: block; position: absolute; left: 0; right: 0; top: 0; z-index: 4; pointer-events: none; padding: 3.5cqw 4cqw 3cqw; background: #0b0c0d; border-bottom: 1px solid var(--line); text-transform: uppercase; font-family: var(--hud); }

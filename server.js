@@ -14,7 +14,7 @@ http
     try { url = new URL(req.url, 'http://x'); } catch { return res.writeHead(400).end(); }
     if (url.pathname.startsWith('/api/')) {
       try {
-        const out = await getWar(decodeURIComponent(url.pathname.slice(5)));
+        const out = await getWar(decodeURIComponent(url.pathname.slice(5)) + url.search);
         res.writeHead(200, { 'Content-Type': 'application/json' });
         res.end(JSON.stringify({ ok: true, ...out }));
       } catch (e) {

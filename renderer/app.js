@@ -155,11 +155,18 @@ async function loadAssign() {
   computeMO();
   renderMO();
 }
-async function loadNews() {
-  const n = await get(`NewsFeed/${S.warId}`);
-  const known = new Set(S.news.map((x) => x.id));
-  S.news = (n || []).sort((a, b) => b.published - a.published);
-  if (!S.firstLoad && !HIST.on) for (const x of S.news) if (!known.has(x.id)) toast('Novo despacho', (x.message || '').replace(/<[^>]+>/g, '').split('\n')[0].slice(0, 120), null, '#ffe200');
+// A API manda só 10 despachos por pedido, do mais antigo para o mais novo: pede a partir do último que já temos.
+async function loadNews(avisar = true) {
+  const corte = Math.floor(warNow()) - 10 * 86400;
+  const news = new Map(S.news.filter((x) => x.published > corte).map((x) => [x.id, x])), known = new Set(news.keys());
+  let de = Math.max(corte, ...[...news.values()].map((x) => x.published));
+  for (let n = 0; n < 5; n++) {
+    const pagina = (await get(`NewsFeed/${S.warId}?fromTimestamp=${de - 1}`)) || []; // -1: dois podem sair no mesmo segundo
+    for (const x of pagina) { news.set(x.id, x); de = Math.max(de, x.published); }
+    if (pagina.length < 10) break;
+  }
+  S.news = [...news.values()].sort((a, b) => b.published - a.published);
+  if (avisar && known.size && !HIST.on) for (const x of S.news) if (!known.has(x.id)) toast('Novo despacho', (x.message || '').replace(/<[^>]+>/g, '').split('\n')[0].slice(0, 120), null, '#ffe200');
   renderNews();
 }
 async function loadStation() {
@@ -1957,8 +1964,9 @@ async function start() {
   get('geo/sectors').then((g) => { if (g?.paths) { SEC.geo = g; SEC.key = null; saveJSON(GEO_KEY, g); } }).catch(() => {});
   try {
     await loadInfo();
-    await Promise.all([loadAssign().catch(() => {}), loadNews().catch(() => {})]);
+    await loadAssign().catch(() => {});
     await loadStatus();
+    await loadNews(false).catch(() => {}); // precisa do relógio da guerra, que vem na situação
     loadSummary().catch(() => {});
     loadStation().catch(() => {});
     setLive(true);
@@ -1969,7 +1977,7 @@ async function start() {
   }
   every(loadStatus, POLL.status);
   every(loadAssign, POLL.assign);
-  every(loadNews, POLL.news);
+  every(() => loadNews(), POLL.news);
   every(() => loadStation().catch(() => {}), POLL.assign); // sem as ações da DSS o mapa continua valendo
   every(loadSummary, POLL.summary);
   every(async () => { await loadInfo(); }, POLL.info);
@@ -2077,7 +2085,21 @@ function histFeed(list, reset) {
   }
   while (box.children.length > 6) box.lastChild.remove();
 }
-function moTitles(mo) { return [...String(mo || '').matchAll(/[A-Z]\d+-\d+-\d+ ([^,]+)/g)].map((m) => m[1].trim().replace(/^MAJOR ORDER\s*-\s*/i, '')).filter((v, k, a) => v && a.indexOf(v) === k); }
+// Ordens do arquivo da comunidade: [{ id, nome, de, ate }]. Ele esquece de retirar algumas (três ficaram meses na lista);
+// nenhuma das outras passou de 15 dias, então esse é o limite.
+function ordensHist(eventos) {
+  const todas = [], abertas = new Map();
+  for (const [, t, mo, log] of eventos) {
+    if (mo) {
+      const lista = new Map([...mo.matchAll(/([A-Z]\d+-\d+-\d+) ([^,]+)/g)].map((m) => [m[1], m[2].trim().replace(/^MAJOR ORDER\s*-\s*/i, '')]));
+      for (const [id, o] of abertas) if (!lista.has(id)) { o.ate = Math.min(o.ate, t); abertas.delete(id); }
+      for (const [id, nome] of lista) if (!abertas.has(id)) { const o = { id, nome, de: t, ate: t + 15 * 86400 }; abertas.set(id, o); todas.push(o); }
+    }
+    // quando a última ordem acaba a lista vem vazia e não é registrada: vale o aviso de fim
+    for (const [tipo, , , txt] of log) if (tipo === 'Major Order Won' || tipo === 'Major Order Lost') { const o = abertas.get((txt.match(/[A-Z]\d+-\d+-\d+/) || [])[0]); if (o) o.ate = Math.min(o.ate, t); }
+  }
+  return todas.reverse(); // a mais nova primeiro
+}
 
 // a amostra guarda cada planeta como lista [índice, dono, vida, helldivers, regeneração]; a posição vem do WarInfo
 const amostraStatus = (s) => ({ ...s, planetStatus: s.planetStatus.map(([index, owner, health, players, regenPerSecond]) => ({ index, owner, health, players, regenPerSecond })) });
@@ -2119,14 +2141,13 @@ function histSeek(t, jumped) {
     HIST.dirty = true;
   }
   // Ordem Principal vigente
-  let mo = null; for (const ev of D.events) { if (ev[0] > idx) break; if (ev[2]) mo = ev[2]; }
   const day = Math.floor((HIST.t - DAY1) / 86400) + 1;
   const d = new Date(HIST.t * 1000);
   $('hsDay').textContent = 'DIA ' + day;
   $('hsDate').textContent = histFmt.format(d).replace(/ de /g, ' ').replace('.', '').toUpperCase() + ' · ' + histTime.format(d);
   // depois do arquivo da comunidade, a ordem vem do mapa ao vivo (hoje) ou da amostra, nunca da última que o arquivo guardou
   const ordens = hoje ? S.assign : idx >= D.nC ? D.rec[idx - D.nC]?.o : null;
-  const mt = ordens ? ordens.map((x) => x.setting?.overrideTitle).filter(Boolean) : moTitles(mo);
+  const mt = ordens ? ordens.map((x) => x.setting?.overrideTitle).filter(Boolean) : [...new Set((HIST.ordens ||= ordensHist(D.events)).filter((o) => o.de <= HIST.t && HIST.t < o.ate).map((o) => o.nome))];
   $('hsMo').innerHTML = mt.length ? ic('target') + `<span>${esc(mt.slice(0, 2).join(' · '))}${mt.length > 2 ? ` +${mt.length - 2}` : ''}</span>` : '';
   $('hRange').value = HIST.t;
   if (HIST.dirty && (performance.now() - histUiAt > 300 || !HIST.playing)) {
@@ -2360,7 +2381,7 @@ function rotPaint() {
   const painel = ROT.painel ? painelHtml() : '';
   put('rPainel', painel);
   document.body.classList.toggle('rpainel', !!painel);
-  $('app').style.setProperty('--base', ROT.base + 'cqh');
+  $('app').style.setProperty('--base', (ROT.base >= 98 ? 100 : ROT.base) + 'cqh'); // 98 é o padrão: encostado embaixo, como sempre saiu no vídeo
   const c = $('rCartao'), html = ROT.tipo ? cartaoHtml() : '';
   const chave = ROT.tipo ? ROT.tipo + (ROT.tipo === 'planeta' ? ROT.planeta : '') : '';
   const troca = chave !== cartaoChave, havia = troca && !c.hidden;
@@ -2845,7 +2866,7 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') fimRitmo(); else if (!e.repeat) bateRitmo();
 }, true);
 
-const diaDaGuerra = () => Math.floor((Date.now() / 1000 - DAY1) / 86400) + 1;
+const diaDaGuerra = (t) => Math.floor(((t || Date.now() / 1000) - DAY1) / 86400) + 1;
 async function roteiroDoDia() {
   if (HIST.on) histClose();
   const todos = [...S.planets.values()];
@@ -2999,7 +3020,7 @@ window.hdEstudio = {
     Object.assign(ROT, { titulo: '', tipo: '', texto: '', painel: false, movs: [] });
     aponta(o.cam); marca(o.planeta != null ? [o.planeta] : []);
     const p = S.planets.get(o.planeta);
-    $('app').insertAdjacentHTML('beforeend', `<div id="capaTitulo"><small>Dia ${diaDaGuerra()}${p ? ' · ' + esc(p.name) : ''}</small><b>${esc(o.titulo || p?.name || 'Guerra Galáctica')}</b></div>`);
+    $('app').insertAdjacentHTML('beforeend', `<div id="capaTitulo"><small>Dia ${diaDaGuerra(o.t)}${p ? ' · ' + esc(p.name) : ''}</small><b>${esc(o.titulo || p?.name || 'Guerra Galáctica')}</b></div>`);
     await espera(4000);
   },
 };
