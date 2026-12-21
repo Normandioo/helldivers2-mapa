@@ -510,6 +510,7 @@ body.vert #rot { display: block; position: fixed; top: 12px; right: 12px; z-inde
 .jbar .trilho::before { content: ''; position: absolute; left: 0; right: 0; top: 2.1em; bottom: 0; background: rgba(255,255,255,.12); }
 .jbar .trilho > i { position: absolute; left: 0; top: 2.1em; bottom: 0; }
 .jbar .trilho .ini { background: repeating-linear-gradient(-45deg, var(--cor) 0 .5em, color-mix(in srgb, var(--cor) 55%, #000) .5em .8em); }
+.jbar .trilho > i { transition: width 1s ease; }
 .jbar .trilho .nos { background: var(--se); border-right: 2px solid #fff; }
 .jbar .trilho.sem { height: 1.1em; margin: .5em 0; }
 .jbar .trilho em { position: absolute; top: 2.1em; font-style: normal; line-height: 1em; letter-spacing: -.1em; color: var(--cor); opacity: .7; }

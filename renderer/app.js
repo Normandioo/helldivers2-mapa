@@ -252,7 +252,7 @@ function build(prev, st = S.status, info = S.info, hist = false) {
   const regions = new Map();
   for (const r of st.planetRegions || []) { if (!regions.has(r.planetIndex)) regions.set(r.planetIndex, []); regions.get(r.planetIndex).push(r); }
   const regionInfo = new Map((info.planetRegions || []).map((r) => [r.planetIndex + ':' + r.regionIndex, r]));
-  const effects = new Map(), subs = new Map(), gloomOf = new Map(), voidOf = new Set(), gateOf = new Set(), exoOf = new Map(), seafOf = new Set();
+  const effects = new Map(), subs = new Map(), gloomOf = new Map(), voidOf = new Set(), gateOf = new Set(), exoOf = new Map(), seafOf = new Set(), fraturaOf = new Set();
   for (const e of st.planetActiveEffects || []) {
     effects.set(e.index, (effects.get(e.index) || 0) + 1);
     const gl = GLOOM_FX[e.galacticEffectId];
@@ -260,6 +260,7 @@ function build(prev, st = S.status, info = S.info, hist = false) {
     if (e.galacticEffectId === 1376 || e.galacticEffectId === 1406) voidOf.add(e.index);
     if (e.galacticEffectId === 1407) gateOf.add(e.index);
     if (e.galacticEffectId === 1400 || e.galacticEffectId === 1401) seafOf.add(e.index);
+    if (e.galacticEffectId === 1252 || e.galacticEffectId === 1241) fraturaOf.add(e.index); // só Ívis, Moradesh e Ventura Angélica têm
     if (e.galacticEffectId >= 1373 && e.galacticEffectId <= 1375) exoOf.set(e.index, e.galacticEffectId - 1372);
     const sf = SUBF[e.galacticEffectId];
     if (sf) { const l = subs.get(e.index) || []; if (!l.includes(sf)) l.push(sf); subs.set(e.index, l); }
@@ -280,7 +281,7 @@ function build(prev, st = S.status, info = S.info, hist = false) {
       owner: ps.owner, health: ps.health, maxHealth: pi.maxHealth, players: ps.players, regen: ps.regenPerSecond,
       waypoints: pi.waypoints, campaign: c || null, event: ev || null, kind, enemy, lib,
       regions: (regions.get(pi.index) || []).map((r) => ({ ...r, max: regionInfo.get(pi.index + ':' + r.regionIndex)?.maxHealth || 0 })),
-      effects: effects.get(pi.index) || 0, subs: presentes(subs.get(pi.index) || [], ps.owner, enemy), gloom: gloomOf.get(pi.index) || 0, void: voidOf.has(pi.index), gate: gateOf.has(pi.index), exo: exoOf.get(pi.index) || 0, seaf: seafOf.has(pi.index), flash: 0,
+      effects: effects.get(pi.index) || 0, subs: presentes(subs.get(pi.index) || [], ps.owner, enemy), gloom: gloomOf.get(pi.index) || 0, void: voidOf.has(pi.index), gate: gateOf.has(pi.index), exo: exoOf.get(pi.index) || 0, seaf: seafOf.has(pi.index), fratura: fraturaOf.has(pi.index), buraco: pi.index === 64, flash: 0,
     };
     if (lib != null && !hist) recordHist(p, now);
     planets.set(pi.index, p);
@@ -542,9 +543,15 @@ function etaText(p) {
   }
   return rs + ` · ${dur(eta)}`;
 }
+// As listas são refeitas por inteiro a cada atualização e a barra nova nasceria já na largura final (saltava): ela parte da anterior.
+const larguras = (raiz) => [...raiz.querySelectorAll('[style]')].filter((b) => b.style.width);
+function suaviza(raiz, antes) {
+  larguras(raiz).forEach((b, k) => { const fim = b.style.width; if (antes?.[k] && antes[k] !== fim) { b.style.width = antes[k]; void b.offsetWidth; b.style.width = fim; } });
+}
 function renderFronts() {
   const list = S.fronts.filter((p) => !S.filter || p.enemy === S.filter).sort((a, b) => (S.moPlanets.has(b.i) - S.moPlanets.has(a.i)) || b.players - a.players);
   $('frontCount').textContent = `(${S.fronts.length})`;
+  const antes = new Map([...$('fronts').children].map((li) => [li.dataset.i, larguras(li).map((b) => b.style.width)]));
   $('fronts').innerHTML = list.map((p) => {
     const col = faction(p.enemy).color;
     const tags = (S.moPlanets.has(p.i) ? `<em class="mo">${ic('target')}ORDEM</em>` : '') + (p.event ? `<em>${ic('shield')}DEFESA</em>` : '');
@@ -555,6 +562,7 @@ function renderFronts() {
       <span class="meta"><span class="bar"><div style="width:${(p.lib || 0) * 100}%;background:${col}"></div></span><span>${pct(p.lib || 0)}</span><span style="grid-column:1/3">${etaText(p)}</span></span>
     </li>`;
   }).join('') || '<li class="muted" style="display:block">Nenhuma frente para este filtro.</li>';
+  for (const li of $('fronts').children) suaviza(li, antes.get(li.dataset.i));
 }
 $('fronts').addEventListener('click', (e) => { const li = e.target.closest('li[data-i]'); if (li) focusPlanet(+li.dataset.i); });
 
@@ -587,6 +595,7 @@ function renderStats() {
   $('stats').innerHTML = rows.filter(([, v]) => !/NaN/.test(v)).map(([k, v, i]) => `<div><dt>${i || ''}${k}</dt><dd>${esc(v)}</dd></div>`).join('');
 }
 
+let detalheDe = null; // planeta do último detalhe desenhado: a barra só anima dentro do mesmo planeta
 function renderDetail() {
   const p = S.planets.get(S.selected);
   if (!p) { $('detail').hidden = true; return; }
@@ -612,8 +621,9 @@ function renderDetail() {
       <div><dt>${ic('skull')}Mortes de Helldivers</dt><dd>${fmtC.format(stats.deaths)}</dd></div>
       <div><dt>${ic('crosshair')}Inimigos eliminados</dt><dd>${fmtC.format(stats.bugKills + stats.automatonKills + stats.illuminateKills)}</dd></div></dl>` : '';
   const evt = p.event ? `<div><dt>${ic('hourglass')}Tempo da defesa</dt><dd>${dur(p.event.expireTime - warNow())}</dd></div>` : '';
+  const antes = detalheDe === p.i ? larguras($('detailBody')).map((b) => b.style.width) : null; detalheDe = p.i;
   $('detailBody').innerHTML = `
-    <div class="dhead">${window.HD_PIMG?.[p.i] ? `<img class="dtex" src="${PTEX_URL + window.HD_PIMG[p.i]}" alt="" style="border-color:${own.color}">` : ''}<h3 class="dname">${esc(p.name)}</h3></div>
+    <div class="dhead">${window.HD_PIMG?.[p.i] && !p.fratura && !p.buraco ? `<img class="dtex" src="${PTEX_URL + window.HD_PIMG[p.i]}" alt="" style="border-color:${own.color}">` : ''}<h3 class="dname">${esc(p.name)}</h3></div>
     <div class="dsub"><span>${ic('sector')}Setor ${esc(m[1] || '—')}</span><span>${ic('leaf')}${esc(biome)}</span>${S.moPlanets.has(p.i) ? `<b style="color:var(--acc)">${ic('target')}Alvo da Ordem Principal</b>` : ''}</div>
     ${main}
     <dl class="dgrid">
@@ -629,6 +639,7 @@ function renderDetail() {
     ${p.gloom || p.void || p.gate || p.exo ? `<div class="dsec">${ic('warn')}Anomalias</div>${p.gloom ? `<span class="tag gloom">${ic('fog')}${GLOOM_NAME[p.gloom]}</span>` : ''}${p.void ? `<span class="tag void">${ic('planet')}Envolvido pelo Void</span>` : ''}${p.gate ? `<span class="tag void">${ic('center')}Portal para o Void</span>` : ''}${p.exo ? `<span class="tag exo">${ic('ion')}Exotempestade classe ${p.exo}</span>` : ''}` : ''}
     ${env ? `<div class="dsec">${ic('rain')}Clima</div>${env}` : ''}
     ${regs}${pst}`;
+  suaviza($('detailBody'), antes);
 }
 $('closeDetail').addEventListener('click', () => { S.selected = null; $('detail').hidden = true; renderFronts(); });
 
@@ -841,6 +852,25 @@ function planetTex(i) {
     PTEX.set(i, e);
   }
   return e.ok ? e.im : null;
+}
+// Planeta fraturado, como no mapa do jogo: um aglomerado de pedras cinza e poeira no lugar da esfera
+function drawFraturado(x, y, r, i) {
+  for (let k = 0; k < 6; k++) {
+    const a = rnd(i * 9 + k) * 6.283, d = r * (0.05 + rnd(i * 9 + k + 30) * 0.7), s = r * (0.2 + rnd(i * 9 + k + 60) * 0.24);
+    const px = x + Math.cos(a) * d, py = y + Math.sin(a) * d * 0.8, g = ctx.createRadialGradient(px - s * 0.3, py - s * 0.3, s * 0.1, px, py, s);
+    g.addColorStop(0, '#e6e9ee'); g.addColorStop(0.6, '#9aa2ad'); g.addColorStop(1, '#474e58');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(px, py, s, s * 0.72, rnd(i * 9 + k + 90) * 3.14, 0, 7); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(205,210,220,.8)'; // poeira
+  for (let k = 0; k < 16; k++) { const a = rnd(i * 5 + k + 120) * 6.283, d = r * (0.5 + rnd(i * 5 + k + 150) * 1.3); ctx.fillRect(x + Math.cos(a) * d, y + Math.sin(a) * d, 1.2, 1.2); }
+}
+// Buraco negro da Merídia: disco preto, aro lilás e brilho em volta
+function drawBuraco(x, y, r) {
+  const g = ctx.createRadialGradient(x, y, r * 0.5, x, y, r * 1.8);
+  g.addColorStop(0, 'rgba(150,60,255,.85)'); g.addColorStop(0.45, 'rgba(90,30,200,.35)'); g.addColorStop(1, 'rgba(40,0,120,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r * 1.8, 0, 7); ctx.fill();
+  ctx.fillStyle = '#02000a'; ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#c9a6ff'; ctx.lineWidth = Math.max(1.5, r * 0.12); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.stroke();
 }
 // Ícones de traço (icons.js) como imagem para o canvas
 const ICIMG = new Map();
@@ -1434,6 +1464,12 @@ function drawFrame(t) {
     }
     const active = !!p.campaign;
     const r = active ? pr * 1.2 : pr;
+    if (p.fratura) { // sem esfera, sem contorno da facção
+      drawFraturado(x, y, r * 1.1, p.i);
+      if (S.selected === p.i || S.hover === p.i) { ctx.strokeStyle = S.selected === p.i ? '#ffe200' : '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(x, y, r + 20, 0, 7); ctx.stroke(); }
+      labels.push([p, x, y, r]);
+      continue;
+    }
     if (active && !reduce) {
       const ph = ((t / 1600) + p.i * 0.137) % 1;
       ctx.strokeStyle = hexA(faction(p.enemy).color, (1 - ph) * (p.event ? 0.9 : 0.55));
@@ -1441,8 +1477,9 @@ function drawFrame(t) {
       ctx.beginPath(); ctx.arc(x, y, r + 5 + ph * (p.event ? 24 : 16), 0, 7); ctx.stroke();
     }
     // esfera: textura do planeta quando já carregou; senão, cor do bioma
-    const tex = planetTex(p.i);
-    if (tex) {
+    const tex = p.buraco ? null : planetTex(p.i);
+    if (p.buraco) drawBuraco(x, y, r);
+    else if (tex) {
       ctx.save(); ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.clip();
       ctx.fillStyle = '#000'; ctx.fill();
       ctx.drawImage(tex, x - r * 1.04, y - r * 1.04, r * 2.08, r * 2.08);
@@ -1976,7 +2013,7 @@ function histPlanets() {
     const un = (st.u || []).map((n) => String(n).toUpperCase());
     const p = { i, sector: sectorOf.get(i), x: st.X, y: st.Y, name: pname(i), meta: P[i] || null, owner, health: st.h ?? maxh, maxHealth: maxh,
       players: typeof st.p === 'number' ? st.p : 0, regen: 0, waypoints: way, campaign, event, kind, enemy, lib, regions: [], effects: 0, subs: presentes(subs, owner, enemy), flash: 0, rate: null,
-      gloom: +st.g || 0, void: +st.o === 4 || un.includes('THE VOID') || un.includes('SIDEBOARD VOID'), gate: un.includes('VOID GATEWAY'), exo: +st.o > 0 && +st.o < 4 ? +st.o : 0, seaf: un.includes('HEAVY SEAF PRESENCE') };
+      gloom: +st.g || 0, void: +st.o === 4 || un.includes('THE VOID') || un.includes('SIDEBOARD VOID'), gate: un.includes('VOID GATEWAY'), exo: +st.o > 0 && +st.o < 4 ? +st.o : 0, seaf: un.includes('HEAVY SEAF PRESENCE'), fratura: un.includes('FRACTURED PLANET'), buraco: i === 64 && un.includes('MERIDIAN BLACK HOLE') };
     planets.set(i, p);
     if (st.d === 'DSS Here') dss.push({ planetIndex: i });
   }
@@ -2129,9 +2166,17 @@ function histLoop(now) {
 requestAnimationFrame(histLoop);
 
 $('hPlay').addEventListener('click', () => { if (HIST.data) { if (!HIST.playing && HIST.t >= +$('hRange').max - 60) histSeek(+$('hRange').min, true); setPlay(!HIST.playing); } });
-$('hBack').addEventListener('click', () => histSeek(HIST.t - 86400, true));
-$('hFwd').addEventListener('click', () => histSeek(HIST.t + 86400, true));
-$('hSpeed').addEventListener('change', () => { HIST.speed = +$('hSpeed').value; });
+// as setas andam o tempo escolhido na caixa de velocidade (1 hora, 6 horas, 1 dia...)
+const passoTexto = () => [...$('hSpeed').options].find((o) => +o.value === HIST.speed)?.text.replace('/s', '') || '1 dia';
+function passoTitulos() {
+  const t = passoTexto();
+  $('hBack').title = `Voltar ${t} (←)`; $('hFwd').title = `Avançar ${t} (→)`;
+  for (const [a, s] of [['menos', 'Voltar'], ['mais', 'Avançar']]) { const b = document.querySelector(`[data-acao=${a}]`); if (b) b.title = `${s} ${t}`; }
+}
+$('hBack').addEventListener('click', () => histSeek(HIST.t - HIST.speed, true));
+$('hFwd').addEventListener('click', () => histSeek(HIST.t + HIST.speed, true));
+$('hSpeed').addEventListener('change', () => { HIST.speed = +$('hSpeed').value; passoTitulos(); });
+passoTitulos();
 $('hRange').addEventListener('input', () => histSeek(+$('hRange').value, true));
 $('hDate').addEventListener('change', () => { const v = $('hDate').value; if (v) histSeek(Date.parse(v + 'T12:00:00Z') / 1000, true); $('hDate').blur(); });
 $('hRange').addEventListener('change', () => $('hRange').blur());
@@ -2171,8 +2216,8 @@ window.addEventListener('keydown', (e) => {
   else if (k === 'x') MARKS.clear();
   else if (k === 'escape' && document.body.classList.contains('video') && !tocando) toggleVideo(false);
   else if (HIST.on && e.key === ' ') { e.preventDefault(); $('hPlay').click(); }
-  else if (HIST.on && e.key === 'ArrowRight') histSeek(HIST.t + (e.shiftKey ? 7 : 1) * 86400, true);
-  else if (HIST.on && e.key === 'ArrowLeft') histSeek(HIST.t - (e.shiftKey ? 7 : 1) * 86400, true);
+  else if (HIST.on && e.key === 'ArrowRight') histSeek(HIST.t + (e.shiftKey ? 7 : 1) * HIST.speed, true);
+  else if (HIST.on && e.key === 'ArrowLeft') histSeek(HIST.t - (e.shiftKey ? 7 : 1) * HIST.speed, true);
 });
 
 /* ================= Roteiro do vídeo em pé: cenas, cartões e painel compacto ================= */
@@ -2597,7 +2642,7 @@ ed.innerHTML = `<h2>Roteiro do vídeo</h2>
   <fieldset><legend>Data do mapa</legend>
     <div class="lin"><button class="key" data-acao="modo"></button><input type="date" id="rData"></div>
     <div id="rHist"><input type="range" id="rRange" step="60">
-      <div class="lin"><button data-acao="menos" title="Voltar 1 dia">&#9664;</button><button data-acao="play"></button><button data-acao="mais" title="Avançar 1 dia">&#9654;</button><select id="rVel">${$('hSpeed').innerHTML}</select></div></div>
+      <div class="lin"><button data-acao="menos" title="Voltar ${passoTexto()}">&#9664;</button><button data-acao="play"></button><button data-acao="mais" title="Avançar ${passoTexto()}">&#9654;</button><select id="rVel">${$('hSpeed').innerHTML}</select></div></div>
   </fieldset>
   <label>Título<input name="titulo" placeholder="Operação Trovão do Censo"></label>
   <label>Fase<input name="fase" placeholder="Fase 1: contenção"></label>
@@ -2690,7 +2735,7 @@ ed.addEventListener('input', (e) => {
   if (el.dataset.mov) { if (el.value !== '' && +el.value >= 0) { ROT.movs[+el.dataset.mov][el.dataset.campo] = +el.value; rotSave(); } return; }
   if (el.dataset.seta) { if (el.value !== '' && +el.value >= 0) { ROT.setas[+el.dataset.seta][el.dataset.campo] = +el.value; rotSave(); } return; }
   if (el.id === 'rRange') { camTween = null; histSeek(+el.value, true); }
-  if (el.id === 'rVel') HIST.speed = +el.value;
+  if (el.id === 'rVel') { HIST.speed = +el.value; passoTitulos(); }
   if (el.id === 'rData' && el.value) { camTween = null; histSeek(Date.parse(el.value + 'T12:00:00Z') / 1000, true); }
   if (!el.name) return;
   ROT[el.name] = el.type === 'checkbox' ? el.checked : el.type === 'range' ? +el.value : el.value;
@@ -2705,7 +2750,7 @@ ed.addEventListener('click', (e) => {
   if (a === 'ir') return irCena(n);
   if (a === 'modo') { if (HIST.on) histClose(); else histOpen(); return rotData(); }
   if (a === 'play') { $('hPlay').click(); return rotData(); }
-  if (a === 'menos' || a === 'mais') { histSeek(HIST.t + (a === 'mais' ? 86400 : -86400), true); return rotData(); }
+  if (a === 'menos' || a === 'mais') { histSeek(HIST.t + (a === 'mais' ? HIST.speed : -HIST.speed), true); return rotData(); }
   if (a === 'movPor') { const p = S.planets.get(S.selected); relogio = null; novoMov($('rSub').value, p?.i ?? null, p ? [p.x, p.y] : toWorld(CXf(), CY())); }
   if (a === 'movFora') ROT.movs.splice(n, 1);
   if (a === 'ataque' || a === 'mobiliza') { const p = S.planets.get(S.selected); if (!p) return; ROT.efeito = a; ROT.alvo = p.i; view.tx = p.x; view.ty = p.y; view.tz = 5; relogio = performance.now(); }
