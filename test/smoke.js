@@ -14,12 +14,17 @@ process.env.HD_HIST_DIR = tmp;
 // histórico falso: A1-1-1 nunca sai da lista, A1-1-2 vale do dia 20 ao 22
 const D0 = 1707382800, dia = (n) => D0 + n * 86400;
 const ordem = (id, nome) => `${id}, ${id} ${nome}, Liberate`;
-const evento = (eind, d, mo, type, text) => ({ eind, timestamp: dia(d), mo, log: [{ type, faction: 1, planet: [], text }] });
-fs.writeFileSync(path.join(tmp, 'historydata.json'), JSON.stringify({ timestamps: [0, 20, 22, 30].map(dia), events: [
+const evento = (eind, d, mo, type, text, planet = [], faction = 1) => ({ eind, timestamp: dia(d), mo, log: [{ type, faction, planet, text }] });
+// o arquivo para há 2 dias; depois o gravador viu o planeta 1 cair e o planeta 0 ser defendido
+const agora = Math.floor(Date.now() / 1000), hoje = (agora - D0) / 86400;
+const amostra = (t, donos, planetEvents) => ({ t, dados: require('zlib').gzipSync(JSON.stringify({ status: { planetStatus: donos.map((o, i) => [i, o, 5e5, 10, 1]), planetEvents }, ordens: [] })).toString('base64') });
+const AMOSTRAS = [amostra(agora - 90000, [1, 1], [{ planetIndex: 0, race: 3 }]), amostra(agora - 80000, [1, 2], [])];
+fs.writeFileSync(path.join(tmp, 'historydata.json'), JSON.stringify({ timestamps: [0, 20, 22, 30, hoje - 2].map(dia), events: [
   evento(0, 0, ordem('A1-1-1', 'ORDEM PRESA'), 'Major Order Start', 'A1-1-1 ORDEM PRESA is issued'),
   evento(1, 20, ordem('A1-1-1', 'ORDEM PRESA') + ',' + ordem('A1-1-2', 'ORDEM CERTA'), 'Major Order Start', 'A1-1-2 ORDEM CERTA is issued'),
-  evento(2, 22, ordem('A1-1-1', 'ORDEM PRESA'), 'Major Order Won', 'A1-1-2 ORDEM CERTA is won')] }));
-fs.writeFileSync(path.join(tmp, 'gstates.json'), require('zlib').deflateSync(JSON.stringify({ gstate: {}, links: {} })));
+  evento(2, 22, ordem('A1-1-1', 'ORDEM PRESA'), 'Major Order Won', 'A1-1-2 ORDEM CERTA is won'),
+  evento(3, 30, null, 'planet won', '', [[0, 1]], 0)] }));
+fs.writeFileSync(path.join(tmp, 'gstates.json'), require('zlib').deflateSync(JSON.stringify({ gstate: { 1: [{ eind: 0, t: 32, pl: 70 }, { eind: 3, t: 16 }] }, links: {} })));
 
 const falhar = (e) => { console.error('FALHOU:', e.message || e); app.exit(1); };
 process.on('uncaughtException', falhar);
@@ -41,11 +46,12 @@ for (const f of ['main.js', 'preload.js', ...['main', 'estudio', 'upstream'].fla
 const DESPACHOS = Array.from({ length: 25 }, (_, i) => ({ id: i, published: 9e6 + i * 3600, message: 'despacho ' + i }));
 const servidor = http.createServer((q, r) => {
   const u = new URL(q.url, 'http://x'), de = Number(u.searchParams.get('fromTimestamp')) || 0;
+  if (u.pathname === '/gravador') return r.end(JSON.stringify({ amostras: AMOSTRAS.filter((a) => a.t > +u.searchParams.get('desde') && a.t <= +u.searchParams.get('ate')) }));
   r.end(JSON.stringify(u.pathname === '/NewsFeed/801' ? DESPACHOS.filter((x) => x.published > de).slice(0, 10) : DADOS[u.pathname.slice(1)] || null));
 });
 servidor.listen(0, '127.0.0.1', () => {
   process.env.HD_UPSTREAM = `http://127.0.0.1:${servidor.address().port}/`;
-  process.env.HD_REC = process.env.HD_UPSTREAM + 'sem-gravador';
+  process.env.HD_REC = process.env.HD_UPSTREAM + 'gravador';
   let principal;
   app.on('browser-window-created', (_e, win) => {
     const wc = win.webContents;
@@ -67,6 +73,23 @@ servidor.listen(0, '127.0.0.1', () => {
       assert.deepStrictEqual([await ordemNo(5), await ordemNo(21), await ordemNo(25)], ['ORDEM PRESA', 'ORDEM CERTA', '']);
       await wc.executeJavaScript('hExit.click()');
       console.log('OK: a ordem do histórico é a do dia');
+      // resumo da ausência: 3 dias fora, depois de abrir de novo
+      assert(await wc.executeJavaScript('drawer.hidden'), 'o resumo abriu sem ausência');
+      await wc.executeJavaScript(`localStorage.setItem('hd-visto-v1', ${agora - 3 * 86400})`);
+      wc.reload(); await new Promise((ok) => wc.once('did-finish-load', ok));
+      while (!(await wc.executeJavaScript("document.getElementById('resumo').textContent"))) await new Promise((ok) => setTimeout(ok, 100));
+      const linhas = (id) => wc.executeJavaScript(`[...document.querySelectorAll('#${id} li')].map((l) => l.textContent)`);
+      const mudou = (await linhas('resumo')).filter((t) => /Perdido|Defendido|Libertado/.test(t));
+      assert(mudou.length === 2 && mudou.some((t) => /Perdidocontra Terminídeos/.test(t)) && mudou.some((t) => /Defendidocontra Autômatos/.test(t)), 'resumo errado: ' + mudou);
+      await wc.executeJavaScript('verOrdens.click()'); await new Promise((ok) => setTimeout(ok, 100));
+      assert(/ORDEM CERTACumprida/.test((await linhas('ordens')).join()), 'ordens erradas');
+      await wc.executeJavaScript("document.querySelector('#ordensFiltro [data-v=falha]').click()");
+      assert.deepStrictEqual(await linhas('ordens'), ['Nenhuma ordem.']);
+      await wc.executeJavaScript("closeDrawer.click(); document.querySelector('#fronts li').click()"); await new Promise((ok) => setTimeout(ok, 300));
+      const placar = await wc.executeJavaScript("[...document.querySelectorAll('#detailBody .placar b')].map((b) => b.textContent).join()");
+      assert.strictEqual(placar, '1,0,1', 'ficha errada: ' + placar);
+      await wc.executeJavaScript('closeDetail.click()');
+      console.log('OK: resumo, ordens e ficha do planeta');
       // shortcut: só fora do CI, onde o codificador H.264 não foi testado; ligar lá depois de conferir
       if (!process.env.CI) {
         const video = path.join(tmp, 'teste.mp4');

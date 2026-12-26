@@ -358,6 +358,30 @@ h1 { color: #0b0b0b; font-size: 27px; }
 #histStamp b { display: inline-block; background: var(--acc); color: #0b0b0b; padding: 2px 16px; text-shadow: none; font-size: 34px; }
 .sh .muted { font-size: 13px; white-space: nowrap; }
 
+/* resumo, ordens e ficha do planeta */
+.linhas { list-style: none; margin: 0; padding: 0; }
+.linhas li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; gap: 2px 8px; align-items: center; padding: 7px 0; border-bottom: 1px solid rgba(255,255,255,.14); }
+.linhas li.muted { display: block; }
+.linhas li[tabindex] { cursor: pointer; }
+.linhas li[tabindex]:hover { background: rgba(255,255,255,.06); }
+.linhas b { font: 600 16px var(--hud); text-transform: uppercase; letter-spacing: .03em; }
+.linhas small { grid-column: 2 / 4; font-size: 13px; line-height: 1.35; color: var(--mute); }
+.linhas em { font-style: normal; font-size: 13px; color: var(--mute); white-space: nowrap; }
+.linhas .ic { width: 17px; height: 17px; margin: 0; }
+.linhas .res { font: 700 13px var(--hud); text-transform: uppercase; }
+.linhas .up, .placar .up { color: var(--good); }
+.linhas .down, .placar .down { color: var(--bad); }
+.placar { display: grid; grid-template-columns: repeat(3, 1fr); margin: 8px 0 14px; border: 1px solid var(--line); font-size: 12px; color: var(--mute); }
+.placar:empty { display: none; }
+.placar div { padding: 8px 10px; }
+.placar div + div { border-left: 1px solid rgba(255,255,255,.2); }
+.placar b { display: block; font: 700 22px var(--hud); line-height: 1.1; color: #fff; }
+.donos { display: flex; height: 16px; margin: 6px 0 4px; }
+/* no histórico a gaveta termina acima da barra e fica no lugar das legendas */
+body.hist #drawer { bottom: 66px; }
+body.hist:has(#drawer:not([hidden])) #histFeed { display: none; }
+#verOrdens { width: 100%; justify-content: center; }
+
 /* ===== Vídeo em pé (9:16) ===== */
 #vHead, #vFoot { display: none; }
 /* altura fixa: a janela de gravação tem 540 px e cairia no height: auto do celular, que zera as unidades cqh */

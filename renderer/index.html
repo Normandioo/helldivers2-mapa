@@ -66,8 +66,19 @@
       <div id="gEvents"></div>
       <ul id="news" class="news"></ul>
     </section>
+    <section data-tab="resumo" hidden>
+      <h2 class="dh"><i data-ic="history"></i>Enquanto esteve fora</h2>
+      <div id="resumo"></div>
+    </section>
+    <section data-tab="ordens" hidden>
+      <h2 class="dh"><i data-ic="target"></i>Ordens Principais <span id="ordensTotal" class="muted"></span></h2>
+      <div id="ordensPlacar" class="placar"></div>
+      <div id="ordensFiltro" class="chips" role="tablist"><button role="tab" data-v="todas">Todas</button><button role="tab" data-v="ok">Cumpridas</button><button role="tab" data-v="falha">Fracassadas</button></div>
+      <ul id="ordens" class="linhas"></ul>
+    </section>
     <section data-tab="estatisticas" hidden>
       <h2 class="dh"><i data-ic="chart"></i>Estatísticas</h2>
+      <button id="verOrdens" class="key"><i data-ic="target"></i>Ordens Principais desde 2024</button>
       <h3 class="sh"><i data-ic="helmet"></i>Helldivers por inimigo <span class="muted" id="chartRange"></span></h3>
       <div class="chartBody"><svg id="chart" role="img" aria-label="Helldivers por inimigo ao longo do tempo"></svg></div>
       <div class="impact">Multiplicador de impacto <b id="impact">—</b></div>

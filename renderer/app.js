@@ -128,7 +128,7 @@ const dateFmt = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: 'short
 async function get(path) {
   const r = window.hd ? await window.hd.get(path) : await fetch('/api/' + path).then((x) => x.json());
   if (!r.ok) throw new Error(r.error || 'falha');
-  if (!path.startsWith('geo/')) S.source = r.source;
+  if (!/^(geo|hist)\//.test(path)) S.source = r.source;
   return r.data;
 }
 
@@ -647,7 +647,8 @@ function renderDetail() {
     ${alliesOf(p).length ? `<div class="dsec">${fic(1)}Apoio da Superterra</div>${alliesOf(p).map((a) => `<div class="subd" style="color:${a.color}"><div class="seal">${sic(a, 'big')}</div><div><b>${esc(a.name)}</b><span>${esc(a.desc)}</span></div></div>${a === DSS ? dssPanel() : ''}`).join('')}` : ''}
     ${p.gloom || p.void || p.gate || p.exo ? `<div class="dsec">${ic('warn')}Anomalias</div>${p.gloom ? `<span class="tag gloom">${ic('fog')}${GLOOM_NAME[p.gloom]}</span>` : ''}${p.void ? `<span class="tag void">${ic('planet')}Envolvido pelo Void</span>` : ''}${p.gate ? `<span class="tag void">${ic('center')}Portal para o Void</span>` : ''}${p.exo ? `<span class="tag exo">${ic('ion')}Exotempestade classe ${p.exo}</span>` : ''}` : ''}
     ${env ? `<div class="dsec">${ic('rain')}Clima</div>${env}` : ''}
-    ${regs}${pst}`;
+    ${regs}${pst}
+    ${fichaHtml(p.i)}`;
   suaviza($('detailBody'), antes);
 }
 $('closeDetail').addEventListener('click', () => { S.selected = null; $('detail').hidden = true; renderFronts(); });
@@ -1927,6 +1928,146 @@ window.addEventListener('keydown', (e) => {
   if (e.key === 'Escape') $('closeDrawer').click();
 });
 
+/* ================= Memória da guerra: resumo da ausência, ficha do planeta e Ordens Principais ================= */
+let histPedido = null, histFalha = 0;
+function carregaHist() {
+  if (HIST.data) return Promise.resolve(HIST.data);
+  return histPedido ||= get('hist/all').then((d) => (HIST.data = d)).finally(() => { histPedido = null; });
+}
+const BATALHA = { 'planet won': 'Libertado', 'defense won': 'Defendido', 'invasion won': 'Defendido', 'defense lost': 'Perdido', 'invasion lost': 'Perdido', 'planet flip': 'Perdido' };
+const donoDe = (t) => (t >> 4) & 7;
+// Batalhas encerradas, da mais antiga para a mais nova: [{ i, t, r, f }], f é o inimigo. O arquivo da comunidade atrasa
+// até um dia; daí em diante vale o que mudou entre as amostras do gravador, terminando na situação ao vivo.
+function batalhas(D) {
+  if (D.batalhas) return D.batalhas;
+  const out = [], inimigo = {}, vistas = new Set();
+  const poe = (i, t, r, f) => { const k = `${i}|${t}|${r}`; if (!vistas.has(k)) { vistas.add(k); out.push({ i, t, r, f }); } };
+  for (const [, t, , log] of D.events) for (const [tipo, f, pl] of log) for (const i of pl) {
+    if (f > 1) inimigo[i] = f;
+    if (BATALHA[tipo]) poe(i, t, tipo === 'planet flip' && f === 1 ? 'Libertado' : BATALHA[tipo], inimigo[i] || 0); // a vitória vem sem facção: vale a última que atacou ou dominava
+  }
+  const dono = new Map(); let defesas = new Map();
+  // só compara leitura com leitura: o arquivo da comunidade erra o dono de alguns planetas e a emenda viraria batalha falsa
+  const amostras = (D.rec || []).map((r) => ({ t: r.t, s: amostraStatus(r.s) }));
+  if (S.status && !S.firstLoad) amostras.push({ t: Math.floor(S.fetchedAt / 1000), s: S.status });
+  D.trocas = [];
+  for (const { t, s } of amostras) {
+    const agora = new Map((s.planetEvents || []).map((e) => [e.planetIndex, e.race]));
+    for (const { index: i, owner } of s.planetStatus) {
+      const antes = dono.get(i);
+      if (antes && antes !== owner) { D.trocas.push([i, t, owner]); poe(i, t, owner === 1 ? 'Libertado' : 'Perdido', owner === 1 ? antes : owner); }
+      else if (owner === 1 && defesas.has(i) && !agora.has(i)) poe(i, t, 'Defendido', defesas.get(i));
+      dono.set(i, owner);
+    }
+    defesas = agora;
+  }
+  return (D.batalhas = out);
+}
+// Ordens encerradas, da mais nova para a mais antiga. As que o arquivo nunca encerrou ficam de fora.
+function ordensFim(D) {
+  if (D.ordensFim) return D.ordensFim;
+  const m = new Map();
+  for (const [, t, , log] of D.events) for (const [tipo, , , txt] of log) {
+    const v = /^Major Order (Start|Won|Lost)$/.test(tipo) && txt.match(/([A-Z]\d+-\d+-\d+)\s+(.*?)\s*is (?:issued|won|failed)[\s|]*(?:Objective:)?\s*(.*)$/);
+    if (!v) continue;
+    const o = m.get(v[1]) || { ini: t }; m.set(v[1], o);
+    o.nome = v[2]; o.obj = v[3] === 'None' ? '' : v[3];
+    if (tipo !== 'Major Order Start') { o.fim = t; o.ok = tipo === 'Major Order Won'; }
+  }
+  return (D.ordensFim = [...m.values()].filter((o) => o.fim).sort((a, b) => b.fim - a.fim));
+}
+const diaFmt = new Intl.DateTimeFormat('pt-BR', { day: '2-digit', month: '2-digit', year: '2-digit' });
+const dia = (t) => diaFmt.format(new Date(t * 1000));
+const resultado = (txt, bom) => `<span class="res ${bom ? 'up' : 'down'}">${txt}</span>`;
+const iconeDe = (f) => (f > 1 ? fic(f) : ic('planet'));
+
+/* Ficha no fim do painel do planeta */
+function fichaHtml(i) {
+  const titulo = `<div class="dsec">${ic('history')}Histórico do planeta</div>`, D = HIST.data;
+  if (!D) {
+    if (!histPedido && Date.now() - histFalha > 60e3) carregaHist().then(renderDetail, () => { histFalha = Date.now(); renderDetail(); });
+    return `${titulo}<p class="muted">${histPedido ? 'Carregando…' : 'Histórico indisponível agora.'}</p>`;
+  }
+  const fichas = (D.fichas ||= new Map());
+  if (fichas.has(i)) return fichas.get(i);
+  const minhas = batalhas(D).filter((b) => b.i === i), donos = [], agora = Date.now() / 1000;
+  let pico = 0, quando = 0;
+  const passa = (t, dono) => { if (donos[donos.length - 1]?.[1] !== dono) donos.push([t, dono]); };
+  for (const e of D.planets[i] || []) {
+    if (e.t) passa(D.ts[e.e], donoDe(e.t));
+    if (e.p > pico) { pico = e.p; quando = D.ts[e.e]; }
+  }
+  const lido = D.rec?.[0]?.s.planetStatus.find((p) => p[0] === i); if (lido) passa(D.rec[0].t, lido[1]);
+  for (const [k, t, dono] of D.trocas) if (k === i) passa(t, dono);
+  for (const r of D.rec || []) for (const p of r.s.planetStatus) if (p[0] === i && p[3] > pico) { pico = p[3]; quando = r.t; }
+  let html = `${titulo}<p class="muted">Sem registros deste planeta.</p>`;
+  if (donos.length) {
+    const ini = donos[0][0], partes = donos.map(([t, dono], k) => [((donos[k + 1]?.[0] ?? agora) - t) / (agora - ini), dono]);
+    const nosso = partes.reduce((a, [v, dono]) => a + (dono === 1 ? v : 0), 0), quantas = (r) => minhas.filter((b) => b.r === r).length;
+    html = `${titulo}
+      <div class="placar"><div><b>${quantas('Libertado')}</b>vezes libertado</div><div><b>${quantas('Defendido')}</b>vezes defendido</div><div><b>${quantas('Perdido')}</b>vezes perdido</div></div>
+      <div class="muted">Quem controlou o planeta desde ${dia(ini)}</div>
+      <div class="donos" role="img" aria-label="${pct(nosso, 0)} do tempo com a Superterra">${partes.map(([v, dono]) => `<i style="width:${v * 100}%;background:${faction(dono).color}"></i>`).join('')}</div>
+      <div class="muted">${pct(nosso, 0)} do tempo com a Superterra</div>
+      ${pico ? `<dl class="dgrid"><div><dt>${ic('helmet')}Maior presença registrada</dt><dd>${fmt.format(pico)} Helldivers</dd></div><div><dt>${ic('clock')}Quando</dt><dd>${dia(quando)}</dd></div></dl>` : ''}
+      ${minhas.length ? `<div class="dsec">${ic('attack')}Últimas batalhas</div><ul class="linhas">${minhas.slice(-5).reverse().map((b) => `<li>${iconeDe(b.f)}<b>${b.f > 1 ? faction(b.f).name : 'Batalha'}</b>${resultado(b.r, b.r !== 'Perdido')}<small>${dia(b.t)}</small></li>`).join('')}</ul>` : ''}`;
+  }
+  fichas.set(i, html);
+  return html;
+}
+
+/* Arquivo de Ordens Principais */
+let ordemFiltro = 'todas';
+async function abreOrdens() {
+  openDrawer('ordens');
+  if (!HIST.data) $('ordens').innerHTML = '<li class="muted">Carregando…</li>';
+  try { await carregaHist(); } catch { $('ordens').innerHTML = '<li class="muted">Histórico indisponível agora.</li>'; return; }
+  renderOrdens();
+}
+function renderOrdens() {
+  const todas = ordensFim(HIST.data), ok = todas.filter((o) => o.ok).length;
+  $('ordensTotal').textContent = `(${todas.length})`;
+  $('ordensPlacar').innerHTML = todas.length ? `<div><b class="up">${ok}</b>cumpridas</div><div><b class="down">${todas.length - ok}</b>fracassadas</div><div><b>${pct(ok / todas.length, 0)}</b>de sucesso</div>` : '';
+  for (const b of $('ordensFiltro').children) b.setAttribute('aria-selected', b.dataset.v === ordemFiltro);
+  $('ordens').innerHTML = todas.filter((o) => ordemFiltro === 'todas' || o.ok === (ordemFiltro === 'ok')).map((o) => `<li data-t="${o.ini}" tabindex="0" title="Ver o mapa desta data">${ic(o.ok ? 'medal' : 'warn')}<b>${esc(o.nome)}</b>${resultado(o.ok ? 'Cumprida' : 'Fracassou', o.ok)}<small>${dia(o.ini)} a ${dia(o.fim)}${o.obj ? ' · ' + esc(o.obj) : ''}</small></li>`).join('') || '<li class="muted">Nenhuma ordem.</li>';
+}
+$('verOrdens').addEventListener('click', abreOrdens);
+$('ordensFiltro').addEventListener('click', (e) => { if (e.target.dataset.v && HIST.data) { ordemFiltro = e.target.dataset.v; renderOrdens(); } });
+function linhaClicada(e) {
+  const li = e.target.closest('.linhas li'); if (!li) return;
+  if (li.dataset.i) focusPlanet(+li.dataset.i);
+  if (li.dataset.t) { HIST.t = +li.dataset.t; if (HIST.on) { setPlay(false); histSeek(HIST.t, true); } else histOpen(); }
+}
+$('drawer').addEventListener('click', linhaClicada);
+$('drawer').addEventListener('keydown', (e) => { if (e.key === 'Enter') linhaClicada(e); });
+
+/* Enquanto esteve fora: abre sozinho depois de 6 horas ou mais sem ver o mapa, só se houver novidade */
+const VISTO_KEY = 'hd-visto-v1', VISTO = loadJSON(VISTO_KEY, 0);
+const marcaVisto = () => { if (!document.hidden) saveJSON(VISTO_KEY, Math.floor(Date.now() / 1000)); };
+async function resumoDaAusencia() {
+  const fora = Date.now() / 1000 - VISTO;
+  if (VISTO && fora >= 6 * 3600) {
+    try { resumo(await carregaHist(), fora); } catch (e) { console.error('resumo', e); return; } // sem marcar: tenta de novo na próxima abertura
+  }
+  marcaVisto(); setInterval(marcaVisto, 60e3);
+}
+function resumo(D, fora) {
+  const mudou = new Map(); for (const b of batalhas(D)) if (b.t > VISTO) { mudou.delete(b.i); mudou.set(b.i, b); } // só o último resultado de cada planeta
+  const ordens = ordensFim(D).filter((o) => o.fim > VISTO), novos = S.news.filter((n) => realFromWar(n.published) / 1000 > VISTO).length;
+  if (!mudou.size && !ordens.length && !novos) return;
+  if (HIST.on || !$('drawer').hidden || document.body.classList.contains('video')) return; // já está fazendo outra coisa
+  const defesas = [...S.planets.values()].filter((p) => p.kind === 'defesa' && p.event).sort((a, b) => a.event.expireTime - b.event.expireTime).slice(0, 5);
+  const dss = S.planets.get(S.status?.spaceStations?.[0]?.planetIndex), dias = Math.floor(fora / 86400), horas = Math.floor(fora / 3600);
+  const parte = (icone, titulo, linhas) => (linhas.length ? `<h3 class="sh">${ic(icone)}${titulo}</h3><ul class="linhas">${linhas.join('')}</ul>` : '');
+  const lista = [...mudou.values()].reverse();
+  $('resumo').innerHTML = `<p>${dias ? `${dias} dia${dias > 1 ? 's' : ''}` : `${horas} horas`}, desde ${dateFmt.format(VISTO * 1000)}</p>
+    ${parte('target', 'Ordem Principal', ordens.slice(0, 5).map((o) => `<li>${ic(o.ok ? 'medal' : 'warn')}<b>${esc(o.nome)}</b>${resultado(o.ok ? 'Cumprida' : 'Fracassou', o.ok)}</li>`))}
+    ${parte('flag', 'O que mudou', [...lista.slice(0, 15).map((b) => `<li data-i="${b.i}" tabindex="0">${iconeDe(b.f)}<b>${esc(pname(b.i))}</b>${resultado(b.r, b.r !== 'Perdido')}<small>${b.f > 1 ? `contra ${faction(b.f).name} · ` : ''}${dateFmt.format(b.t * 1000)}</small></li>`), ...(lista.length > 15 ? [`<li class="muted">e mais ${lista.length - 15} planetas</li>`] : [])])}
+    ${parte('shield', 'Precisam de defesa agora', defesas.map((p) => `<li data-i="${p.i}" tabindex="0">${fic(p.enemy)}<b>${esc(p.name)}</b><em>faltam ${dur(p.event.expireTime - warNow())}</em></li>`))}
+    ${parte('radio', 'Também', [...(dss ? [`<li data-i="${dss.i}" tabindex="0">${ic('rocket')}<b>DSS em ${esc(dss.name)}</b></li>`] : []), ...(novos ? [`<li>${ic('news')}<b>${novos} ${novos > 1 ? 'despachos novos' : 'despacho novo'}</b></li>`] : [])])}`;
+  openDrawer('resumo');
+}
+
 /* ================= Atualização do app ================= */
 if (window.hd?.version) window.hd.version().then((v) => { $('ver').textContent = 'Versão ' + v; });
 if (window.hd?.onUpdate) window.hd.onUpdate((u) => {
@@ -1969,6 +2110,7 @@ async function start() {
     await loadNews(false).catch(() => {}); // precisa do relógio da guerra, que vem na situação
     loadSummary().catch(() => {});
     loadStation().catch(() => {});
+    resumoDaAusencia();
     setLive(true);
   } catch (e) {
     setLive(false, e.message);
@@ -2164,7 +2306,7 @@ async function histOpen() {
   $('liveText').textContent = 'Histórico'; $('live').className = 'live hist';
   if (!HIST.data) {
     $('hsDay').textContent = 'CARREGANDO HISTÓRICO…'; $('hsDate').textContent = 'Baixando cerca de 7 MB na primeira vez'; $('hsMo').textContent = '';
-    try { HIST.data = await get('hist/all'); }
+    try { await carregaHist(); }
     catch (e) { $('hsDay').textContent = 'HISTÓRICO INDISPONÍVEL'; $('hsDate').textContent = e.message; return; }
     if (!HIST.on) return;
   }
@@ -2880,7 +3022,7 @@ async function roteiroDoDia() {
   if (S.assign.length) cenas.push(cena({ tipo: 'ordem', dur: 6 }));
   // o que mudou de dono no último dia do arquivo da comunidade, que atrasa alguns dias: a cena diz a data
   try {
-    const D = HIST.data || (HIST.data = await get('hist/all'));
+    const D = await carregaHist();
     const ROTULO = { 'planet won': 'Libertado', 'defense won': 'Defendido', 'invasion won': 'Defendido', 'defense lost': 'Perdido', 'invasion lost': 'Perdido', 'planet flip': 'Perdido' };
     const ate = D.events[D.events.length - 1][1];
     const mudou = D.events.filter((e) => e[1] > ate - 86400).flatMap((e) => e[3]).filter((l) => ROTULO[l[0]] && l[2]?.length)
